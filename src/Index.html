@@ -152,9 +152,15 @@
             <input id="ceEmail" type="email" required placeholder="VD: an.nguyen@org.org" />
           </div>
         </div>
-        <div class="fg">
-          <label>Chức danh (chọn từ Master Settings) *</label>
-          <select id="ceTitle" required></select>
+        <div class="row-2">
+          <div class="fg">
+            <label>Chức danh (chọn từ Master Settings) *</label>
+            <select id="ceTitle" required></select>
+          </div>
+          <div class="fg">
+            <label>Chức vụ (chọn từ Master Settings) *</label>
+            <select id="ceOrgRole" required></select>
+          </div>
         </div>
 
         <div class="fg">
@@ -190,6 +196,16 @@
       </div>
       <form id="accessForm" class="modal-body" onsubmit="submitUpdateAccess(event)">
         <input type="hidden" id="uaEmpId" />
+        <div class="row-2">
+          <div class="fg">
+            <label>Chức danh *</label>
+            <select id="uaTitle" required></select>
+          </div>
+          <div class="fg">
+            <label>Chức vụ *</label>
+            <select id="uaOrgRole" required></select>
+          </div>
+        </div>
         <div class="fg">
           <label>Phòng ban / Dự án tham gia:</label>
           <div id="uaDeptChecks" class="check-grid"></div>

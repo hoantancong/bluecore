@@ -59,7 +59,7 @@
     const list = coreState.employees.filter(e => {
       if (stFilter !== 'ALL' && e.status !== stFilter) return false;
       if (!q) return true;
-      const hay = normVi(e.employee_id + ' ' + e.full_name + ' ' + e.email + ' ' + e.title + ' ' + e.dept_names.join(' '));
+      const hay = normVi(e.employee_id + ' ' + e.full_name + ' ' + e.email + ' ' + e.title + ' ' + (e.org_role || '') + ' ' + e.dept_names.join(' '));
       return hay.indexOf(q) !== -1;
     });
 
@@ -87,7 +87,8 @@
       return '<div class="card">' +
         '<div class="card-top">' +
           '<div><h3 class="card-title">' + esc(e.full_name) + ' (' + esc(e.employee_id) + ')</h3>' +
-          '<div class="card-meta">' + esc(e.email) + ' • ' + esc(e.title) + '</div></div>' +
+          '<div class="card-meta">📧 ' + esc(e.email) + '</div>' +
+          '<div class="card-meta" style="margin-top:2px;">🪪 Chức danh: <strong>' + esc(e.title || '-') + '</strong> • 🎖️ Chức vụ: <span class="dept-code-pill">' + esc(e.org_role || 'STAFF') + '</span></div></div>' +
           stBadge +
         '</div>' +
         '<div class="badges">' + deptBadges + appBadges + '</div>' +
@@ -326,10 +327,15 @@
     document.getElementById('ceErr').classList.add('hidden');
     document.getElementById('ceDupWarn').classList.add('hidden');
 
-    // Nạp danh sách Chức danh từ Master Settings
+    // Nạp danh sách Chức danh & Chức vụ tách biệt từ Master Settings
     const activeTitles = (coreState.jobTitles || []).filter(j => j.status === 'ACTIVE');
     document.getElementById('ceTitle').innerHTML = activeTitles.map(j =>
       '<option value="' + esc(j.title_name) + '">' + esc(j.title_name) + ' (' + esc(j.level) + ')</option>'
+    ).join('');
+
+    const activeRoles = (coreState.roles || []).filter(r => r.status === 'ACTIVE');
+    document.getElementById('ceOrgRole').innerHTML = activeRoles.map(r =>
+      '<option value="' + esc(r.role_code) + '">' + esc(r.role_name) + ' [' + esc(r.role_code) + ']</option>'
     ).join('');
 
     buildDeptCheckboxes('ceDeptChecks', []);
@@ -350,6 +356,7 @@
       full_name: document.getElementById('ceName').value,
       email: document.getElementById('ceEmail').value,
       title: document.getElementById('ceTitle').value,
+      org_role: document.getElementById('ceOrgRole').value,
       dept_ids: deptIds,
       app_grants: collectAppGrants('ceAppGrants'),
       confirm_same_name: Boolean(confirmSameName),
@@ -386,8 +393,22 @@
     const emp = coreState.employees.find(e => e.employee_id === empId);
     if (!emp) return;
     document.getElementById('uaEmpId').value = empId;
-    document.getElementById('accessModalTitle').textContent = '🔑 Phân quyền: ' + emp.full_name;
+    document.getElementById('accessModalTitle').textContent = '🔑 Hồ sơ & Phân quyền: ' + emp.full_name;
     document.getElementById('uaErr').classList.add('hidden');
+
+    const activeTitles = (coreState.jobTitles || []).filter(j => j.status === 'ACTIVE');
+    const titleSel = document.getElementById('uaTitle');
+    titleSel.innerHTML = activeTitles.map(j => '<option value="' + esc(j.title_name) + '">' + esc(j.title_name) + '</option>').join('');
+    if (emp.title && !activeTitles.some(j => j.title_name === emp.title)) {
+      titleSel.innerHTML += '<option value="' + esc(emp.title) + '">' + esc(emp.title) + '</option>';
+    }
+    titleSel.value = emp.title || '';
+
+    const activeRoles = (coreState.roles || []).filter(r => r.status === 'ACTIVE');
+    const roleSel = document.getElementById('uaOrgRole');
+    roleSel.innerHTML = activeRoles.map(r => '<option value="' + esc(r.role_code) + '">' + esc(r.role_name) + ' [' + esc(r.role_code) + ']</option>').join('');
+    roleSel.value = emp.org_role || 'STAFF';
+
     buildDeptCheckboxes('uaDeptChecks', emp.dept_ids);
     buildAppGrantRows('uaAppGrants', emp.app_permissions);
     document.getElementById('accessModal').classList.remove('hidden');
@@ -399,6 +420,8 @@
     btn.disabled = true;
     const payload = {
       employee_id: document.getElementById('uaEmpId').value,
+      title: document.getElementById('uaTitle').value,
+      org_role: document.getElementById('uaOrgRole').value,
       dept_ids: Array.from(document.querySelectorAll('#uaDeptChecks input:checked')).map(i => i.value),
       app_grants: collectAppGrants('uaAppGrants'),
     };

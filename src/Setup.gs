@@ -83,22 +83,22 @@ function setupBlueCoreDatabase() {
     ]
   );
 
-  // 2. Core_Employees
+  // 2. Core_Employees (tách biệt rõ title = Chức danh và org_role = Chức vụ ở cột 8)
   seedCoreSheet_(ss, CORE_TABS.EMPLOYEES,
-    ['employee_id', 'email', 'full_name', 'title', 'status', 'joined_date', 'left_date'],
+    ['employee_id', 'email', 'full_name', 'title', 'status', 'joined_date', 'left_date', 'org_role'],
     [
-      ['EMP-001', 'mai@demo.org', 'Chị Mai (Nhân viên mới)', 'Cán bộ địa bàn - Dự án A', 'ACTIVE', '2026-11-01', ''],
-      ['EMP-002', 'nam@demo.org', 'Anh Nam (Trưởng dự án)', 'Trưởng Dự án Bảo vệ Trẻ em A', 'ACTIVE', '2023-03-15', ''],
-      ['EMP-003', 'ha@demo.org', 'Chị Hà (Nhân sự)', 'Chuyên viên Nhân sự (HR)', 'ACTIVE', '2022-05-01', ''],
-      ['EMP-004', 'duc@demo.org', 'Anh Đức (Trưởng phòng)', 'Trưởng Phòng Kiểm soát & Pháp chế', 'ACTIVE', '2021-01-10', ''],
-      ['EMP-005', 'lan@demo.org', 'Chị Lan (Hành chính)', 'Cán bộ Hành chính Tổng hợp', 'ACTIVE', '2020-08-20', ''],
-      ['EMP-006', 'minh.it@demo.org', 'Anh Minh (Chuyển đổi số)', 'Digital Transformation Lead', 'ACTIVE', '2022-01-05', ''],
-      ['EMP-007', 'tuan.fin@demo.org', 'Anh Tuấn (Tài chính)', 'Trưởng Phòng Tài chính & Kế toán', 'ACTIVE', '2021-06-01', ''],
-      ['EMP-008', 'linh.comms@demo.org', 'Chị Linh (Truyền thông)', 'Trưởng Phòng Truyền thông & Gây quỹ', 'ACTIVE', '2022-09-01', ''],
-      ['EMP-009', 'trang.merl@demo.org', 'Chị Trang (MERL)', 'Trưởng nhóm Giám sát & Đánh giá', 'ACTIVE', '2023-01-10', ''],
-      ['EMP-010', 'hung.sw@demo.org', 'Anh Hùng (Công tác XH)', 'Trưởng Phòng Công tác Xã hội & Cứu hộ', 'ACTIVE', '2019-04-01', ''],
-      ['EMP-011', 'quang.edu@demo.org', 'Anh Quang (Giáo dục)', 'Trưởng Chương trình Giáo dục', 'ACTIVE', '2021-10-01', ''],
-      ['EMP-012', 'nghi.viec@demo.org', 'Cựu nhân viên (Đã nghỉ)', 'Tài khoản mẫu đã Offboard', 'INACTIVE', '2022-01-01', '2026-10-01'],
+      ['EMP-001', 'mai@demo.org', 'Chị Mai (Nhân viên mới)', 'Cán bộ địa bàn', 'ACTIVE', '2026-11-01', '', 'STAFF'],
+      ['EMP-002', 'nam@demo.org', 'Anh Nam (Trưởng dự án)', 'Trưởng dự án', 'ACTIVE', '2023-03-15', '', 'LEAD'],
+      ['EMP-003', 'ha@demo.org', 'Chị Hà (Nhân sự)', 'Chuyên viên Nhân sự (HR)', 'ACTIVE', '2022-05-01', '', 'EDITOR'],
+      ['EMP-004', 'duc@demo.org', 'Anh Đức (Trưởng phòng)', 'Trưởng phòng', 'ACTIVE', '2021-01-10', '', 'LEAD'],
+      ['EMP-005', 'lan@demo.org', 'Chị Lan (Hành chính)', 'Cán bộ Hành chính Tổng hợp', 'ACTIVE', '2020-08-20', '', 'EDITOR'],
+      ['EMP-006', 'minh.it@demo.org', 'Anh Minh (Chuyển đổi số)', 'Digital Transformation Lead', 'ACTIVE', '2022-01-05', '', 'ADMIN'],
+      ['EMP-007', 'tuan.fin@demo.org', 'Anh Tuấn (Tài chính)', 'Trưởng phòng', 'ACTIVE', '2021-06-01', '', 'LEAD'],
+      ['EMP-008', 'linh.comms@demo.org', 'Chị Linh (Truyền thông)', 'Trưởng phòng', 'ACTIVE', '2022-09-01', '', 'LEAD'],
+      ['EMP-009', 'trang.merl@demo.org', 'Chị Trang (MERL)', 'Chuyên viên Giám sát & Đánh giá (MERL)', 'ACTIVE', '2023-01-10', '', 'LEAD'],
+      ['EMP-010', 'hung.sw@demo.org', 'Anh Hùng (Công tác XH)', 'Trưởng phòng', 'ACTIVE', '2019-04-01', '', 'LEAD'],
+      ['EMP-011', 'quang.edu@demo.org', 'Anh Quang (Giáo dục)', 'Trưởng dự án', 'ACTIVE', '2021-10-01', '', 'LEAD'],
+      ['EMP-012', 'nghi.viec@demo.org', 'Cựu nhân viên (Đã nghỉ)', 'Cán bộ địa bàn', 'INACTIVE', '2022-01-01', '2026-10-01', 'STAFF'],
     ]
   );
 
