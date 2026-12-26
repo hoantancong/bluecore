@@ -10,7 +10,7 @@ const CORE_LISTS = {
   ACTIVE_STATUS: ['ACTIVE', 'INACTIVE'],
   APP_ROLES: ['STAFF', 'LEAD', 'EDITOR', 'ADMIN'],
   PERM_STATUS: ['ACTIVE', 'REVOKED'],
-  EVENT_TYPES: ['DEPT_SYNC', 'USER_UPSERT', 'USER_OFFBOARDED', 'APP_REGISTERED'],
+  EVENT_TYPES: ['DEPT_SYNC', 'USER_UPSERT', 'USER_OFFBOARDED', 'GOOGLE_GROUP_SYNC', 'APP_REGISTERED'],
   DELIVERY_STATUS: ['PENDING', 'SENT_TO_BUS', 'SENT_DIRECT', 'FAILED'],
 };
 
@@ -26,25 +26,28 @@ function setupBlueCoreDatabase() {
   if (!props.getProperty('DEMO_MODE')) {
     props.setProperty('DEMO_MODE', 'true');
   }
+  if (!props.getProperty('ENABLE_GOOGLE_GROUP_SYNC')) {
+    props.setProperty('ENABLE_GOOGLE_GROUP_SYNC', 'false'); // Đổi thành 'true' khi chạy trên Google Workspace đã bật Admin SDK
+  }
 
   const today = fmtDate(new Date());
   const now = fmtDateTime(new Date());
 
-  // 1. Core_Departments (Toàn tổ chức + 10 Phòng ban & Dự án)
+  // 1. Core_Departments (Toàn tổ chức + 10 Phòng ban & Dự án, kèm google_group_email)
   seedCoreSheet_(ss, CORE_TABS.DEPARTMENTS,
-    ['dept_id', 'dept_name', 'dept_type', 'parent_dept_id', 'head_employee_id', 'status'],
+    ['dept_id', 'dept_name', 'dept_type', 'parent_dept_id', 'head_employee_id', 'status', 'google_group_email'],
     [
-      ['GRP_ALL', 'Toàn tổ chức', 'ORG', '', 'EMP-006', 'ACTIVE'],
-      ['GRP_PRJ_NAM', 'Dự án Bảo vệ Trẻ em A (Anh Nam)', 'PROJECT', 'GRP_ALL', 'EMP-002', 'ACTIVE'],
-      ['GRP_HR', 'Phòng Nhân sự (Chị Hà)', 'DEPARTMENT', 'GRP_ALL', 'EMP-003', 'ACTIVE'],
-      ['GRP_DEPT_DUC', 'Phòng Kiểm soát & Pháp chế (Anh Đức)', 'DEPARTMENT', 'GRP_ALL', 'EMP-004', 'ACTIVE'],
-      ['GRP_ADMIN', 'Phòng Hành chính Tổng hợp (Chị Lan)', 'DEPARTMENT', 'GRP_ALL', 'EMP-005', 'ACTIVE'],
-      ['GRP_FIN', 'Phòng Tài chính & Kế toán', 'DEPARTMENT', 'GRP_ALL', 'EMP-007', 'ACTIVE'],
-      ['GRP_COMMS', 'Phòng Truyền thông & Gây quỹ', 'DEPARTMENT', 'GRP_ALL', 'EMP-008', 'ACTIVE'],
-      ['GRP_MERL', 'Phòng Giám sát & Đánh giá (MERL)', 'DEPARTMENT', 'GRP_ALL', 'EMP-009', 'ACTIVE'],
-      ['GRP_IT', 'Tổ Chuyển đổi số & CNTT', 'DEPARTMENT', 'GRP_ALL', 'EMP-006', 'ACTIVE'],
-      ['GRP_SOCIAL', 'Phòng Công tác Xã hội & Cứu hộ', 'DEPARTMENT', 'GRP_ALL', 'EMP-010', 'ACTIVE'],
-      ['GRP_EDU', 'Chương trình Giáo dục & Hướng nghiệp', 'PROJECT', 'GRP_ALL', 'EMP-011', 'ACTIVE'],
+      ['GRP_ALL', 'Toàn tổ chức', 'ORG', '', 'EMP-006', 'ACTIVE', 'all-staff@org.org'],
+      ['GRP_PRJ_NAM', 'Dự án Bảo vệ Trẻ em A (Anh Nam)', 'PROJECT', 'GRP_ALL', 'EMP-002', 'ACTIVE', 'prj-a@org.org'],
+      ['GRP_HR', 'Phòng Nhân sự (Chị Hà)', 'DEPARTMENT', 'GRP_ALL', 'EMP-003', 'ACTIVE', 'hr@org.org'],
+      ['GRP_DEPT_DUC', 'Phòng Kiểm soát & Pháp chế (Anh Đức)', 'DEPARTMENT', 'GRP_ALL', 'EMP-004', 'ACTIVE', 'dept-duc@org.org'],
+      ['GRP_ADMIN', 'Phòng Hành chính Tổng hợp (Chị Lan)', 'DEPARTMENT', 'GRP_ALL', 'EMP-005', 'ACTIVE', 'admin@org.org'],
+      ['GRP_FIN', 'Phòng Tài chính & Kế toán', 'DEPARTMENT', 'GRP_ALL', 'EMP-007', 'ACTIVE', 'fin@org.org'],
+      ['GRP_COMMS', 'Phòng Truyền thông & Gây quỹ', 'DEPARTMENT', 'GRP_ALL', 'EMP-008', 'ACTIVE', 'comms@org.org'],
+      ['GRP_MERL', 'Phòng Giám sát & Đánh giá (MERL)', 'DEPARTMENT', 'GRP_ALL', 'EMP-009', 'ACTIVE', 'merl@org.org'],
+      ['GRP_IT', 'Tổ Chuyển đổi số & CNTT', 'DEPARTMENT', 'GRP_ALL', 'EMP-006', 'ACTIVE', 'it@org.org'],
+      ['GRP_SOCIAL', 'Phòng Công tác Xã hội & Cứu hộ', 'DEPARTMENT', 'GRP_ALL', 'EMP-010', 'ACTIVE', 'social@org.org'],
+      ['GRP_EDU', 'Chương trình Giáo dục & Hướng nghiệp', 'PROJECT', 'GRP_ALL', 'EMP-011', 'ACTIVE', 'edu@org.org'],
     ]
   );
 
@@ -93,6 +96,7 @@ function setupBlueCoreDatabase() {
       ['BLUEDOC', 'BlueDocument', 'Kho Quy trình, Chính sách & Tri thức Nội bộ (Module #1)', '', 'BLUEDOC_API_KEY', 'ACTIVE'],
       ['BLUECARE', 'BlueCare', 'Hệ thống quản lý người thụ hưởng & bảo vệ trẻ em (PII nhạy cảm - Phase 2)', '', 'BLUECARE_API_KEY', 'ACTIVE'],
       ['BLUECONNECT', 'BlueConnect', 'Hệ thống quản lý nhà tài trợ & gây quỹ (Phase 2)', '', 'BLUECONNECT_API_KEY', 'ACTIVE'],
+      ['GOOGLE_GROUPS', 'Google Workspace Groups', 'Đồng bộ tự động thành viên Google Groups (Drive/Mail Layer 2)', '', '', 'ACTIVE'],
     ]
   );
 

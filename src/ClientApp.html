@@ -96,6 +96,7 @@
         '<div class="card-top"><h3 class="card-title">' + esc(d.dept_name) + '</h3>' +
         '<span class="badge b-purple">' + esc(d.dept_type) + '</span></div>' +
         '<div class="card-meta">Mã: <strong>' + esc(d.dept_id) + '</strong> • Thành viên: <strong>' + d.member_count + '</strong></div>' +
+        (d.google_group_email ? '<div class="card-meta">📧 Google Group: <code>' + esc(d.google_group_email) + '</code></div>' : '') +
       '</div>'
     ).join('');
   }
@@ -302,6 +303,7 @@
         dept_id: document.getElementById('cdId').value,
         dept_type: document.getElementById('cdType').value,
         dept_name: document.getElementById('cdName').value,
+        google_group_email: document.getElementById('cdGroupEmail').value,
       });
   }
 
