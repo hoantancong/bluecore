@@ -1,5 +1,6 @@
 <script>
   let coreState = { employees: [], departments: [], roles: [], jobTitles: [], apps: [], stats: {}, recentEvents: [] };
+  let empUi = { view: 'table', page: 1, pageSize: 20, totalPages: 1 };
 
   function esc(s) {
     return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -30,6 +31,7 @@
         document.getElementById('cntApp').textContent = res.apps.length;
         document.getElementById('cntEvt').textContent = res.recentEvents.length;
 
+        populateEmpDeptFilter();
         renderEmployees();
         renderStats();
         renderDepartments();
@@ -51,25 +53,120 @@
     });
   }
 
-  /* ==================== TAB 1: NHÂN SỰ ==================== */
+  /* ==================== TAB 1: NHÂN SỰ (BẢNG GỌN / THẺ + PHÂN TRANG) ==================== */
+  function populateEmpDeptFilter() {
+    const sel = document.getElementById('empDeptFilter');
+    const prev = sel.value || 'ALL';
+    const opts = '<option value="ALL">Tất cả phòng ban / dự án</option>' +
+      (coreState.departments || [])
+        .filter(d => d.dept_id !== 'GRP_ALL')
+        .map(d => '<option value="' + esc(d.dept_id) + '">' + esc(d.dept_name) + '</option>')
+        .join('');
+    sel.innerHTML = opts;
+    sel.value = prev;
+  }
+
+  function setEmpView(mode) {
+    empUi.view = mode;
+    document.getElementById('btnViewTable').classList.toggle('active', mode === 'table');
+    document.getElementById('btnViewCard').classList.toggle('active', mode === 'card');
+    renderEmployees();
+  }
+
+  function onEmpFilterChange() {
+    empUi.page = 1;
+    renderEmployees();
+  }
+
+  function onEmpPageSizeChange() {
+    empUi.pageSize = Number(document.getElementById('empPageSize').value || 20);
+    empUi.page = 1;
+    renderEmployees();
+  }
+
+  function goEmpPage(p) {
+    empUi.page = Math.max(1, Math.min(empUi.totalPages, Number(p || 1)));
+    renderEmployees();
+  }
+
   function renderEmployees() {
     const q = normVi(document.getElementById('empSearch').value.trim());
     const stFilter = document.getElementById('empStatusFilter').value;
+    const deptFilter = document.getElementById('empDeptFilter').value;
 
     const list = coreState.employees.filter(e => {
       if (stFilter !== 'ALL' && e.status !== stFilter) return false;
+      if (deptFilter !== 'ALL' && (e.dept_ids || []).indexOf(deptFilter) === -1) return false;
       if (!q) return true;
       const hay = normVi(e.employee_id + ' ' + e.full_name + ' ' + e.email + ' ' + e.title + ' ' + (e.org_role || '') + ' ' + e.dept_names.join(' '));
       return hay.indexOf(q) !== -1;
     });
 
+    const total = list.length;
+    empUi.totalPages = Math.max(1, Math.ceil(total / empUi.pageSize));
+    if (empUi.page > empUi.totalPages) empUi.page = empUi.totalPages;
+
+    const startIdx = (empUi.page - 1) * empUi.pageSize;
+    const endIdx = Math.min(total, startIdx + empUi.pageSize);
+    const pageItems = list.slice(startIdx, endIdx);
+
     const box = document.getElementById('empList');
-    if (!list.length) {
+    const pagBar = document.getElementById('empPagination');
+
+    if (!total) {
       box.innerHTML = '<div class="card">Không có nhân sự phù hợp bộ lọc.</div>';
+      pagBar.classList.add('hidden');
       return;
     }
 
-    box.innerHTML = list.map(e => {
+    pagBar.classList.remove('hidden');
+    document.getElementById('empPageInfo').textContent =
+      'Hiển thị ' + (startIdx + 1) + '–' + endIdx + ' / ' + total + ' nhân sự';
+    document.getElementById('empPageNum').textContent = 'Trang ' + empUi.page + ' / ' + empUi.totalPages;
+    document.getElementById('btnPageFirst').disabled = empUi.page <= 1;
+    document.getElementById('btnPagePrev').disabled = empUi.page <= 1;
+    document.getElementById('btnPageNext').disabled = empUi.page >= empUi.totalPages;
+    document.getElementById('btnPageLast').disabled = empUi.page >= empUi.totalPages;
+
+    if (empUi.view === 'table') {
+      box.innerHTML = '<div class="compact-table-card"><div class="table-wrap"><table class="compact-table">' +
+        '<thead><tr>' +
+          '<th>Mã NV</th><th>Họ và tên</th><th>Email</th><th>Chức danh</th><th>Chức vụ</th>' +
+          '<th>Phòng ban / Dự án</th><th>Ứng dụng & Quyền</th><th>Trạng thái</th><th>Thao tác</th>' +
+        '</tr></thead><tbody>' +
+        pageItems.map(e => {
+          const deptsHtml = (e.dept_names || []).map(n => '<span class="mini-badge b-gray">' + esc(n) + '</span>').join('') || '-';
+          const appsHtml = (e.app_permissions || []).map(p =>
+            '<span class="mini-badge b-blue">' + esc(p.app_id) + ':' + esc(p.app_role) + '</span>'
+          ).join('') || '<span class="mini-badge b-gray">-</span>';
+          const stHtml = e.status === 'ACTIVE'
+            ? '<span class="mini-badge b-green">ACTIVE</span>'
+            : '<span class="mini-badge b-red">INACTIVE</span>';
+          const actHtml = e.status === 'ACTIVE'
+            ? '<div style="display:flex;gap:4px;white-space:nowrap;">' +
+                '<button class="btn btn-primary btn-sm" onclick="openAccessModal(\'' + esc(e.employee_id) + '\')" title="Sửa hồ sơ & quyền">🔑</button>' +
+                '<button class="btn btn-danger btn-sm" onclick="openOffboardModal(\'' + esc(e.employee_id) + '\', \'' + esc(e.full_name) + '\')" title="Offboard">🛑</button>' +
+              '</div>'
+            : '<span style="font-size:11px;color:#991b1b;">Đã khóa</span>';
+
+          return '<tr>' +
+            '<td class="compact-cell-nowrap"><code>' + esc(e.employee_id) + '</code></td>' +
+            '<td class="compact-cell-nowrap"><strong>' + esc(e.full_name) + '</strong></td>' +
+            '<td class="compact-cell-nowrap">' + esc(e.email) + '</td>' +
+            '<td>' + esc(e.title || '-') + '</td>' +
+            '<td class="compact-cell-nowrap"><span class="dept-code-pill">' + esc(e.org_role || 'STAFF') + '</span></td>' +
+            '<td>' + deptsHtml + '</td>' +
+            '<td>' + appsHtml + '</td>' +
+            '<td class="compact-cell-nowrap">' + stHtml + '</td>' +
+            '<td>' + actHtml + '</td>' +
+          '</tr>';
+        }).join('') +
+        '</tbody></table></div></div>';
+      return;
+    }
+
+    // Dạng thẻ (Card View)
+    box.innerHTML = pageItems.map(e => {
       const stBadge = e.status === 'ACTIVE'
         ? '<span class="badge b-green">ACTIVE</span>'
         : '<span class="badge b-red">INACTIVE (Nghỉ: ' + esc(e.left_date || '-') + ')</span>';

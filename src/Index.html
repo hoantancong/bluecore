@@ -32,14 +32,41 @@
     <!-- TAB 1: NHÂN SỰ & OFFBOARDING -->
     <section id="tab-employees" class="panel">
       <div class="toolbar">
-        <input id="empSearch" type="search" placeholder="Tìm nhanh theo tên, email, mã NV, chức danh, phòng ban..." oninput="renderEmployees()" />
-        <select id="empStatusFilter" onchange="renderEmployees()">
+        <input id="empSearch" type="search" placeholder="Tìm nhanh theo tên, email, mã NV, chức danh, phòng ban..." oninput="onEmpFilterChange()" />
+        <select id="empDeptFilter" onchange="onEmpFilterChange()">
+          <option value="ALL">Tất cả phòng ban / dự án</option>
+        </select>
+        <select id="empStatusFilter" onchange="onEmpFilterChange()">
           <option value="ACTIVE">Đang hoạt động (ACTIVE)</option>
           <option value="INACTIVE">Đã nghỉ việc (INACTIVE)</option>
           <option value="ALL">Tất cả trạng thái</option>
         </select>
+        <div class="view-toggle">
+          <button id="btnViewTable" class="btn-toggle active" onclick="setEmpView('table')" title="Hiển thị dạng bảng gọn">📋 Bảng</button>
+          <button id="btnViewCard" class="btn-toggle" onclick="setEmpView('card')" title="Hiển thị dạng thẻ">🃏 Thẻ</button>
+        </div>
       </div>
+
       <div id="empList" class="card-list"></div>
+
+      <!-- Thanh Phân trang (Pagination) -->
+      <div id="empPagination" class="pagination-bar hidden">
+        <div id="empPageInfo" class="page-info">Hiển thị 0 / 0 nhân sự</div>
+        <div class="page-controls">
+          <label class="page-size-label">Hiển thị:
+            <select id="empPageSize" onchange="onEmpPageSizeChange()">
+              <option value="20" selected>20 / trang</option>
+              <option value="50">50 / trang</option>
+              <option value="100">100 / trang</option>
+            </select>
+          </label>
+          <button id="btnPageFirst" class="btn btn-gray btn-sm" onclick="goEmpPage(1)">«</button>
+          <button id="btnPagePrev" class="btn btn-gray btn-sm" onclick="goEmpPage(empUi.page - 1)">‹ Trước</button>
+          <span id="empPageNum" class="page-num">Trang 1 / 1</span>
+          <button id="btnPageNext" class="btn btn-gray btn-sm" onclick="goEmpPage(empUi.page + 1)">Sau ›</button>
+          <button id="btnPageLast" class="btn btn-gray btn-sm" onclick="goEmpPage(empUi.totalPages)">»</button>
+        </div>
+      </div>
     </section>
 
     <!-- TAB 2: THỐNG KÊ CHI TIẾT PHÒNG BAN & NHÂN SỰ -->
