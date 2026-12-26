@@ -9,8 +9,18 @@
 function getCoreActor_() {
   const cfg = getCoreConfig();
   if (cfg.demoMode) return 'admin.core@demo.org';
+
   const email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
-  if (!email) throw new Error('UNAUTHORIZED: Chưa đăng nhập tài khoản Google Workspace.');
+  if (!email) {
+    throw new Error('UNAUTHORIZED: Chưa đăng nhập tài khoản Google Workspace.');
+  }
+
+  // WHITELIST ADMIN BẮT BUỘC TRÊN PRODUCTION: Chặn nhân viên phổ thông truy cập BlueCore Admin
+  const isWhitelisted = cfg.adminEmails.indexOf(email) !== -1;
+  if (!isWhitelisted) {
+    writeCoreAudit(email, 'ACCESS_DENIED_ADMIN', 'BlueCore', 'Email không nằm trong BLUECORE_ADMIN_EMAILS');
+    throw new Error('FORBIDDEN: Tài khoản "' + email + '" không có quyền Quản trị BlueCore.');
+  }
   return email;
 }
 

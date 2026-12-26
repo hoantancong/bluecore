@@ -27,6 +27,10 @@ function getCoreConfig() {
     apiSecretKey: props.getProperty('API_SECRET_KEY') || '',
     n8nBusWebhookUrl: props.getProperty('N8N_BUS_WEBHOOK_URL') || '',
     enableGoogleGroupSync: (props.getProperty('ENABLE_GOOGLE_GROUP_SYNC') || 'false').toLowerCase() === 'true',
+    adminEmails: String(props.getProperty('BLUECORE_ADMIN_EMAILS') || '')
+      .split(',')
+      .map(e => e.trim().toLowerCase())
+      .filter(Boolean),
     demoMode: (props.getProperty('DEMO_MODE') || 'true').toLowerCase() === 'true',
   };
 }

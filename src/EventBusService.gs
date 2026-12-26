@@ -42,25 +42,40 @@ function publishCoreEvent(eventType, targetAppId, payloadObj) {
       status = 'FAILED';
       retryCount = 1;
     }
-  } else if (targetAppId && targetAppId !== 'ALL') {
-    const app = getCoreBundle().apps.find(a => String(a.app_id) === String(targetAppId) && String(a.status) === 'ACTIVE');
-    const directUrl = app ? String(app.sync_webhook_url || '').trim() : '';
-    if (directUrl) {
-      const appApiKey = app.api_key_prop ? (props.getProperty(String(app.api_key_prop)) || '') : '';
-      try {
-        const resp = UrlFetchApp.fetch(directUrl, {
-          method: 'post',
-          contentType: 'application/json',
-          payload: JSON.stringify({ api_key: appApiKey, action: 'CORE_' + eventType, data: payloadObj }),
-          muteHttpExceptions: true,
-        });
-        const code = resp.getResponseCode();
-        status = (code >= 200 && code < 300) ? 'SENT_DIRECT' : 'FAILED';
-        if (status === 'FAILED') retryCount = 1;
-      } catch (e) {
-        status = 'FAILED';
-        retryCount = 1;
-      }
+  } else {
+    // PHASE 1 DIRECT SYNC (không cần n8n): Gửi trực tiếp sang các App ACTIVE có cấu hình sync_webhook_url
+    const targetApps = getCoreBundle().apps.filter(a => {
+      if (String(a.status) !== 'ACTIVE') return false;
+      if (!String(a.sync_webhook_url || '').trim()) return false;
+      if (!targetAppId || targetAppId === 'ALL') return true;
+      return String(a.app_id) === String(targetAppId);
+    });
+
+    if (targetApps.length > 0) {
+      let anyFailed = false;
+      let anySent = false;
+      targetApps.forEach(app => {
+        const directUrl = String(app.sync_webhook_url || '').trim();
+        const appApiKey = app.api_key_prop ? (props.getProperty(String(app.api_key_prop)) || '') : '';
+        try {
+          const resp = UrlFetchApp.fetch(directUrl, {
+            method: 'post',
+            contentType: 'application/json',
+            payload: JSON.stringify({ api_key: appApiKey, action: 'CORE_' + eventType, data: payloadObj }),
+            muteHttpExceptions: true,
+          });
+          const code = resp.getResponseCode();
+          if (code >= 200 && code < 300) {
+            anySent = true;
+          } else {
+            anyFailed = true;
+          }
+        } catch (e) {
+          anyFailed = true;
+        }
+      });
+      status = anyFailed ? 'FAILED' : (anySent ? 'SENT_DIRECT' : 'PENDING');
+      if (status === 'FAILED') retryCount = 1;
     }
   }
 
