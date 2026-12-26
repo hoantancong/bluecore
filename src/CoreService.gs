@@ -104,6 +104,9 @@ function getBlueCoreDashboard() {
       description: String(a.description || ''),
       sync_webhook_url: String(a.sync_webhook_url || ''),
       status: String(a.status || 'ACTIVE'),
+      conn_status: String(a.conn_status || (String(a.sync_webhook_url || '').trim() ? 'UNKNOWN' : 'NOT_CONFIGURED')),
+      last_checked_at: String(a.last_checked_at || ''),
+      last_error: String(a.last_error || ''),
       user_count: activePerms.length,
       role_counts: roleCounts,
     };
@@ -670,9 +673,87 @@ function saveAppConnection(payload) {
 
     invalidateCoreCache();
     writeCoreAudit(actor, 'CONFIG_APP_CONN', appId, webhookUrl);
-    return { ok: true, message: 'Đã lưu cấu hình kết nối cho ' + appId + '!' };
+
+    // Tự động kiểm tra kết nối (HEALTH_CHECK) ngay sau khi lưu cấu hình
+    const checkRes = testAppConnection(appId);
+    return {
+      ok: true,
+      connected: checkRes.ok,
+      message: checkRes.ok
+        ? 'Đã lưu cấu hình & kết nối thành công tới ' + appId + ' (' + checkRes.latency_ms + 'ms)!'
+        : 'Đã lưu cấu hình nhưng kiểm tra kết nối ' + appId + ' thất bại: ' + checkRes.message,
+    };
   } finally {
     lock.releaseLock();
+  }
+}
+
+/**
+ * 5B. Ghi trạng thái kết nối (CONNECTED / FAILED / NOT_CONFIGURED) vào Core_App_Registry (cột 7, 8, 9)
+ */
+function updateAppConnStatus_(appId, connStatus, noteText) {
+  const appSheet = getCoreSheetStrict(CORE_TABS.APP_REGISTRY);
+  if (appSheet.getLastColumn() < 9) {
+    appSheet.getRange(1, 7, 1, 3)
+      .setValues([['conn_status', 'last_checked_at', 'last_error']])
+      .setFontWeight('bold').setBackground('#0B2545').setFontColor('#FFFFFF');
+  }
+  const apps = readSheetObjects(CORE_TABS.APP_REGISTRY);
+  const found = apps.find(a => String(a.app_id || '').trim().toUpperCase() === String(appId).trim().toUpperCase());
+  if (!found) return;
+  appSheet.getRange(found._rowIndex, 7, 1, 3).setValues([[
+    String(connStatus),
+    fmtDateTime(new Date()),
+    String(noteText || '').slice(0, 220),
+  ]]);
+  invalidateCoreCache();
+}
+
+/**
+ * 5C. Kiểm tra kết nối trực tiếp (HEALTH_CHECK) tới ứng dụng vệ tinh
+ */
+function testAppConnection(appId) {
+  const cleanAppId = String(appId || '').trim().toUpperCase();
+  const apps = readSheetObjects(CORE_TABS.APP_REGISTRY);
+  const app = apps.find(a => String(a.app_id || '').trim().toUpperCase() === cleanAppId);
+  if (!app) return { ok: false, message: 'Không tìm thấy ứng dụng ' + cleanAppId };
+
+  const targetUrl = String(app.sync_webhook_url || '').trim();
+  if (!targetUrl) {
+    updateAppConnStatus_(cleanAppId, 'NOT_CONFIGURED', 'Chưa nhập Web App URL');
+    return { ok: false, conn_status: 'NOT_CONFIGURED', message: 'Chưa cấu hình URL cho ' + cleanAppId };
+  }
+
+  const propName = String(app.api_key_prop || (cleanAppId + '_API_KEY')).trim();
+  const apiKey = PropertiesService.getScriptProperties().getProperty(propName) || '';
+  const t0 = new Date().getTime();
+
+  try {
+    const resp = UrlFetchApp.fetch(targetUrl, {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify({ api_key: apiKey, action: 'HEALTH_CHECK' }),
+      muteHttpExceptions: true,
+    });
+    const latency = new Date().getTime() - t0;
+    const code = resp.getResponseCode();
+    const text = resp.getContentText();
+    let parsed = {};
+    try { parsed = JSON.parse(text); } catch (e) {}
+
+    if (code >= 200 && code < 300 && parsed.status === 'ok') {
+      const note = 'OK (' + latency + 'ms)';
+      updateAppConnStatus_(cleanAppId, 'CONNECTED', note);
+      return { ok: true, conn_status: 'CONNECTED', latency_ms: latency, message: 'Kết nối thành công tới ' + cleanAppId + ' (' + latency + 'ms)!' };
+    }
+
+    const errMsg = 'HTTP ' + code + ': ' + (parsed.message || text.slice(0, 120));
+    updateAppConnStatus_(cleanAppId, 'FAILED', errMsg);
+    return { ok: false, conn_status: 'FAILED', message: errMsg };
+  } catch (e) {
+    const errMsg = e.toString().slice(0, 150);
+    updateAppConnStatus_(cleanAppId, 'FAILED', errMsg);
+    return { ok: false, conn_status: 'FAILED', message: errMsg };
   }
 }
 
@@ -764,17 +845,22 @@ function fullSyncToApp(appId) {
     try { parsed = JSON.parse(text); } catch (e) {}
 
     if (code >= 200 && code < 300 && parsed.status === 'ok') {
-      writeCoreAudit(actor, 'FULL_SYNC_APP', cleanAppId, 'Groups=' + parsed.synced_groups + ', Users=' + parsed.synced_users);
+      const note = 'Sync OK: ' + parsed.synced_groups + ' nhóm, ' + parsed.synced_users + ' NV';
+      updateAppConnStatus_(cleanAppId, 'CONNECTED', note);
+      writeCoreAudit(actor, 'FULL_SYNC_APP', cleanAppId, note);
       return {
         ok: true,
         message: 'Đồng bộ thành công sang ' + cleanAppId + ': ' + parsed.synced_groups + ' phòng ban & ' + parsed.synced_users + ' nhân sự! Hãy F5 lại trang BlueDocument.',
       };
     }
+    const errMsg = 'HTTP ' + code + ': ' + (parsed.message || text.slice(0, 150));
+    updateAppConnStatus_(cleanAppId, 'FAILED', errMsg);
     return {
       ok: false,
-      message: 'Lỗi kết nối ' + cleanAppId + ' (HTTP ' + code + '): ' + (parsed.message || text.slice(0, 180)),
+      message: 'Lỗi kết nối ' + cleanAppId + ' (' + errMsg + ')',
     };
   } catch (e) {
+    updateAppConnStatus_(cleanAppId, 'FAILED', e.toString().slice(0, 150));
     return { ok: false, message: 'Không gọi được tới ' + cleanAppId + ': ' + e.toString() };
   }
 }

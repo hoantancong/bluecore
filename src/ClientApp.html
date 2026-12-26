@@ -242,17 +242,36 @@
   function renderApps() {
     document.getElementById('appList').innerHTML = coreState.apps.map(a => {
       const isSyncable = a.app_id !== 'GOOGLE_GROUPS';
+      let connBadge = '<span class="badge b-gray">⚪ Chưa cấu hình</span>';
+      if (a.conn_status === 'CONNECTED') {
+        connBadge = '<span class="badge b-green">🟢 Đã kết nối</span>';
+      } else if (a.conn_status === 'FAILED') {
+        connBadge = '<span class="badge b-red">🔴 Kết nối thất bại</span>';
+      } else if (a.conn_status === 'UNKNOWN') {
+        connBadge = '<span class="badge b-blue">🔵 Chưa kiểm tra</span>';
+      }
+
+      const checkedInfo = a.last_checked_at
+        ? '<div class="card-meta" style="margin-top:4px;">Kiểm tra gần nhất: <strong>' + esc(a.last_checked_at) + '</strong>' +
+          (a.last_error ? ' • ' + esc(a.last_error) : '') + '</div>'
+        : '';
+
       const actionHtml = isSyncable
         ? '<div class="actions">' +
-            '<button class="btn btn-gray btn-sm" onclick="openAppConnModal(\'' + esc(a.app_id) + '\')">⚙️ Cấu hình kết nối</button>' +
-            '<button class="btn btn-primary btn-sm" onclick="onFullSyncApp(\'' + esc(a.app_id) + '\')">🔄 Đồng bộ toàn bộ ngay</button>' +
+            '<button class="btn btn-gray btn-sm" onclick="openAppConnModal(\'' + esc(a.app_id) + '\')">⚙️ Cấu hình</button>' +
+            '<button class="btn btn-gray btn-sm" onclick="onTestAppConn(\'' + esc(a.app_id) + '\')">🩺 Test kết nối</button>' +
+            '<button class="btn btn-primary btn-sm" onclick="onFullSyncApp(\'' + esc(a.app_id) + '\')">🔄 Đồng bộ toàn bộ</button>' +
           '</div>'
         : '';
+
       return '<div class="card">' +
-        '<div class="card-top"><h3 class="card-title">🔌 ' + esc(a.app_name) + ' (' + esc(a.app_id) + ')</h3>' +
-        '<span class="badge b-green">' + a.user_count + ' user</span></div>' +
+        '<div class="card-top">' +
+          '<h3 class="card-title">🔌 ' + esc(a.app_name) + ' (' + esc(a.app_id) + ')</h3>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;">' + (isSyncable ? connBadge : '') + '<span class="badge b-gray">' + a.user_count + ' user</span></div>' +
+        '</div>' +
         '<div class="card-meta">' + esc(a.description) + '</div>' +
-        '<div class="card-meta">Endpoint: <code style="word-break:break-all;">' + esc(a.sync_webhook_url || '(Chưa cấu hình — bấm Cấu hình kết nối)') + '</code></div>' +
+        '<div class="card-meta">Endpoint: <code style="word-break:break-all;">' + esc(a.sync_webhook_url || '(Chưa cấu hình — bấm Cấu hình)') + '</code></div>' +
+        checkedInfo +
         actionHtml +
       '</div>';
     }).join('');
@@ -715,6 +734,24 @@
         sync_webhook_url: document.getElementById('acUrl').value,
         api_key_value: document.getElementById('acKey').value,
       });
+  }
+
+  function onTestAppConn(appId) {
+    toast('Đang kiểm tra kết nối tới ' + appId + '...');
+    google.script.run
+      .withSuccessHandler(function (res) {
+        if (res && res.ok) {
+          toast('🟢 ' + res.message);
+        } else {
+          toast('🔴 ' + (res ? res.message : 'Kết nối thất bại'));
+        }
+        loadCore();
+      })
+      .withFailureHandler(function (err) {
+        toast('🔴 Lỗi kiểm tra: ' + err.message);
+        loadCore();
+      })
+      .testAppConnection(appId);
   }
 
   function onFullSyncApp(appId) {
