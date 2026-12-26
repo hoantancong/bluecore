@@ -240,14 +240,22 @@
 
   /* ==================== TAB 4 & 5: APPS & OUTBOX ==================== */
   function renderApps() {
-    document.getElementById('appList').innerHTML = coreState.apps.map(a =>
-      '<div class="card">' +
+    document.getElementById('appList').innerHTML = coreState.apps.map(a => {
+      const isSyncable = a.app_id !== 'GOOGLE_GROUPS';
+      const actionHtml = isSyncable
+        ? '<div class="actions">' +
+            '<button class="btn btn-gray btn-sm" onclick="openAppConnModal(\'' + esc(a.app_id) + '\')">⚙️ Cấu hình kết nối</button>' +
+            '<button class="btn btn-primary btn-sm" onclick="onFullSyncApp(\'' + esc(a.app_id) + '\')">🔄 Đồng bộ toàn bộ ngay</button>' +
+          '</div>'
+        : '';
+      return '<div class="card">' +
         '<div class="card-top"><h3 class="card-title">🔌 ' + esc(a.app_name) + ' (' + esc(a.app_id) + ')</h3>' +
         '<span class="badge b-green">' + a.user_count + ' user</span></div>' +
         '<div class="card-meta">' + esc(a.description) + '</div>' +
-        '<div class="card-meta">Webhook: <code>' + esc(a.sync_webhook_url || '(Chờ gắn URL n8n / App)') + '</code></div>' +
-      '</div>'
-    ).join('');
+        '<div class="card-meta">Endpoint: <code style="word-break:break-all;">' + esc(a.sync_webhook_url || '(Chưa cấu hình — bấm Cấu hình kết nối)') + '</code></div>' +
+        actionHtml +
+      '</div>';
+    }).join('');
   }
 
   function renderOutbox() {
@@ -673,6 +681,57 @@
         loadCore();
       })
       .toggleJobTitleStatus(titleId, nextStatus);
+  }
+
+  function openAppConnModal(appId) {
+    const app = coreState.apps.find(a => a.app_id === appId);
+    if (!app) return;
+    document.getElementById('appConnForm').reset();
+    document.getElementById('acErr').classList.add('hidden');
+    document.getElementById('acAppId').value = appId;
+    document.getElementById('appConnTitle').textContent = '⚙️ Kết nối ' + app.app_name + ' (' + appId + ')';
+    document.getElementById('acUrl').value = app.sync_webhook_url || '';
+    document.getElementById('appConnModal').classList.remove('hidden');
+  }
+
+  function submitAppConn(e) {
+    e.preventDefault();
+    const btn = document.getElementById('btnAcSubmit');
+    btn.disabled = true;
+    google.script.run
+      .withSuccessHandler(function (res) {
+        btn.disabled = false;
+        if (!res || !res.ok) {
+          document.getElementById('acErr').textContent = res ? res.message : 'Lỗi lưu cấu hình';
+          document.getElementById('acErr').classList.remove('hidden');
+          return;
+        }
+        closeModal('appConnModal');
+        toast(res.message);
+        loadCore();
+      })
+      .saveAppConnection({
+        app_id: document.getElementById('acAppId').value,
+        sync_webhook_url: document.getElementById('acUrl').value,
+        api_key_value: document.getElementById('acKey').value,
+      });
+  }
+
+  function onFullSyncApp(appId) {
+    toast('Đang đồng bộ toàn bộ phòng ban & nhân sự sang ' + appId + '...');
+    google.script.run
+      .withSuccessHandler(function (res) {
+        if (res && res.ok) {
+          toast('✓ ' + res.message);
+        } else {
+          alert('⛔ ' + (res ? res.message : 'Đồng bộ thất bại'));
+        }
+        loadCore();
+      })
+      .withFailureHandler(function (err) {
+        alert('⛔ Lỗi gọi đồng bộ: ' + err.message);
+      })
+      .fullSyncToApp(appId);
   }
 
   function closeModal(id) { document.getElementById(id).classList.add('hidden'); }

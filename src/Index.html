@@ -368,6 +368,32 @@
     </div>
   </div>
 
+  <!-- MODAL: CẤU HÌNH KẾT NỐI ỨNG DỤNG (BLUEDOC / BLUECARE / BLUECONNECT) -->
+  <div id="appConnModal" class="modal-backdrop hidden" onclick="closeOnBackdrop(event, 'appConnModal')">
+    <div class="modal-card" style="max-width:520px;">
+      <div class="modal-head">
+        <h3 id="appConnTitle">⚙️ Cấu hình Kết nối Ứng dụng</h3>
+        <button class="btn-icon" onclick="closeModal('appConnModal')">✕</button>
+      </div>
+      <form id="appConnForm" class="modal-body" onsubmit="submitAppConn(event)">
+        <input type="hidden" id="acAppId" />
+        <div class="fg">
+          <label>Web App URL (/exec) hoặc Webhook URL của ứng dụng đích *</label>
+          <input id="acUrl" type="url" required placeholder="https://script.google.com/macros/s/.../exec" />
+        </div>
+        <div class="fg">
+          <label>API_SECRET_KEY của ứng dụng đích *(để trống nếu không đổi)*</label>
+          <input id="acKey" type="password" placeholder="Dán API_SECRET_KEY lấy từ Script Properties của BlueDocument" />
+        </div>
+        <div id="acErr" class="alert alert-red hidden"></div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-gray" onclick="closeModal('appConnModal')">Hủy</button>
+          <button id="btnAcSubmit" type="submit" class="btn btn-primary">Lưu cấu hình kết nối</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
   <?!= include('ClientApp'); ?>
 </body>

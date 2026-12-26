@@ -642,3 +642,122 @@ function deleteRowsByColumnMatch_(sheet, colIndex1Based, targetVal) {
     }
   }
 }
+
+/**
+ * 5. Cấu hình URL & API Key kết nối tới 1 ứng dụng vệ tinh (VD: BLUEDOC) ngay trên giao diện BlueCore
+ */
+function saveAppConnection(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const actor = getCoreActor_();
+    const appId = String(payload.app_id || '').trim().toUpperCase();
+    const webhookUrl = String(payload.sync_webhook_url || '').trim();
+    const apiKeyVal = String(payload.api_key_value || '').trim();
+
+    const appSheet = getCoreSheetStrict(CORE_TABS.APP_REGISTRY);
+    const apps = readSheetObjects(CORE_TABS.APP_REGISTRY);
+    const found = apps.find(a => String(a.app_id) === appId);
+    if (!found) return { ok: false, message: 'Không tìm thấy ứng dụng ' + appId };
+
+    appSheet.getRange(found._rowIndex, 4).setValue(webhookUrl);
+    const propName = String(found.api_key_prop || (appId + '_API_KEY')).trim();
+    appSheet.getRange(found._rowIndex, 5).setValue(propName);
+
+    if (apiKeyVal) {
+      PropertiesService.getScriptProperties().setProperty(propName, apiKeyVal);
+    }
+
+    invalidateCoreCache();
+    writeCoreAudit(actor, 'CONFIG_APP_CONN', appId, webhookUrl);
+    return { ok: true, message: 'Đã lưu cấu hình kết nối cho ' + appId + '!' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * 6. Kiểm tra kết nối (HEALTH_CHECK) & Đồng bộ toàn bộ Phòng ban + Nhân sự sang App đích (VD: BLUEDOC)
+ */
+function fullSyncToApp(appId) {
+  const actor = getCoreActor_();
+  const cleanAppId = String(appId || 'BLUEDOC').trim().toUpperCase();
+  const bundle = getCoreBundle();
+  const app = bundle.apps.find(a => String(a.app_id) === cleanAppId);
+  if (!app) return { ok: false, message: 'Không tìm thấy ứng dụng ' + cleanAppId };
+
+  const targetUrl = String(app.sync_webhook_url || '').trim();
+  if (!targetUrl) {
+    return { ok: false, message: 'Chưa cấu hình Web App URL cho ' + cleanAppId + '! Hãy bấm "⚙️ Cấu hình kết nối" trước.' };
+  }
+
+  const propName = String(app.api_key_prop || (cleanAppId + '_API_KEY')).trim();
+  const apiKey = PropertiesService.getScriptProperties().getProperty(propName) || '';
+  if (!apiKey) {
+    return { ok: false, message: 'Chưa lưu API_SECRET_KEY (' + propName + ') cho ' + cleanAppId + '! Hãy bấm "⚙️ Cấu hình kết nối".' };
+  }
+
+  // Chuẩn bị toàn bộ Phòng ban + Nhân sự được cấp quyền trên cleanAppId
+  const departments = bundle.departments.map(d => ({
+    dept_id: String(d.dept_id),
+    dept_name: String(d.dept_name),
+    dept_type: String(d.dept_type || 'DEPARTMENT'),
+    head_employee_id: String(d.head_employee_id || ''),
+    status: String(d.status || 'ACTIVE'),
+  }));
+
+  const users = [];
+  bundle.employees.forEach(emp => {
+    const empId = String(emp.employee_id);
+    const perm = bundle.permissions.find(p => String(p.employee_id) === empId && String(p.app_id) === cleanAppId);
+    if (!perm) return;
+    const deptIds = ['GRP_ALL'].concat(
+      bundle.memberships.filter(m => String(m.employee_id) === empId).map(m => String(m.dept_id))
+    );
+    let opts = {};
+    try { opts = JSON.parse(String(perm.app_options_json || '{}')); } catch (e) {}
+    const isActive = String(emp.status).toUpperCase() === 'ACTIVE' && String(perm.status).toUpperCase() === 'ACTIVE';
+
+    users.push({
+      employee_id: empId,
+      email: String(emp.email).trim().toLowerCase(),
+      full_name: String(emp.full_name),
+      title: String(emp.title || ''),
+      app_role: String(perm.app_role || 'STAFF'),
+      dept_ids: deptIds,
+      app_options: opts,
+      status: isActive ? 'ACTIVE' : 'INACTIVE',
+    });
+  });
+
+  try {
+    const resp = UrlFetchApp.fetch(targetUrl, {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify({
+        api_key: apiKey,
+        action: 'CORE_FULL_SYNC',
+        data: { departments: departments, users: users },
+      }),
+      muteHttpExceptions: true,
+    });
+    const code = resp.getResponseCode();
+    const text = resp.getContentText();
+    let parsed = {};
+    try { parsed = JSON.parse(text); } catch (e) {}
+
+    if (code >= 200 && code < 300 && parsed.status === 'ok') {
+      writeCoreAudit(actor, 'FULL_SYNC_APP', cleanAppId, 'Groups=' + parsed.synced_groups + ', Users=' + parsed.synced_users);
+      return {
+        ok: true,
+        message: 'Đồng bộ thành công sang ' + cleanAppId + ': ' + parsed.synced_groups + ' phòng ban & ' + parsed.synced_users + ' nhân sự! Hãy F5 lại trang BlueDocument.',
+      };
+    }
+    return {
+      ok: false,
+      message: 'Lỗi kết nối ' + cleanAppId + ' (HTTP ' + code + '): ' + (parsed.message || text.slice(0, 180)),
+    };
+  } catch (e) {
+    return { ok: false, message: 'Không gọi được tới ' + cleanAppId + ': ' + e.toString() };
+  }
+}
