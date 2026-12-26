@@ -51,6 +51,23 @@ function setupBlueCoreDatabase() {
     ]
   );
 
+  // 1B. Core_Job_Titles (Danh mục Chức danh chuẩn trong Master Settings)
+  seedCoreSheet_(ss, CORE_TABS.JOB_TITLES,
+    ['title_id', 'title_name', 'level', 'status'],
+    [
+      ['JT-001', 'Cán bộ địa bàn', 'Staff', 'ACTIVE'],
+      ['JT-002', 'Trưởng dự án', 'Manager', 'ACTIVE'],
+      ['JT-003', 'Trưởng phòng', 'Manager', 'ACTIVE'],
+      ['JT-004', 'Chuyên viên Nhân sự (HR)', 'Specialist', 'ACTIVE'],
+      ['JT-005', 'Cán bộ Hành chính Tổng hợp', 'Specialist', 'ACTIVE'],
+      ['JT-006', 'Digital Transformation Lead', 'Lead', 'ACTIVE'],
+      ['JT-007', 'Kế toán / Tài chính', 'Specialist', 'ACTIVE'],
+      ['JT-008', 'Chuyên viên Truyền thông & Gây quỹ', 'Specialist', 'ACTIVE'],
+      ['JT-009', 'Chuyên viên Giám sát & Đánh giá (MERL)', 'Specialist', 'ACTIVE'],
+      ['JT-010', 'Chuyên viên Tâm lý / Công tác Xã hội', 'Specialist', 'ACTIVE'],
+    ]
+  );
+
   // 2. Core_Employees
   seedCoreSheet_(ss, CORE_TABS.EMPLOYEES,
     ['employee_id', 'email', 'full_name', 'title', 'status', 'joined_date', 'left_date'],
@@ -153,6 +170,11 @@ function applyCoreValidations_(ss) {
   const deptSheet = ss.getSheetByName(CORE_TABS.DEPARTMENTS);
   deptSheet.getRange(2, 3, CORE_VAL_ROWS, 1).setDataValidation(listRule(CORE_LISTS.DEPT_TYPES));
   deptSheet.getRange(2, 6, CORE_VAL_ROWS, 1).setDataValidation(listRule(CORE_LISTS.ACTIVE_STATUS));
+
+  const jtSheet = ss.getSheetByName(CORE_TABS.JOB_TITLES);
+  if (jtSheet) {
+    jtSheet.getRange(2, 4, CORE_VAL_ROWS, 1).setDataValidation(listRule(CORE_LISTS.ACTIVE_STATUS));
+  }
 
   const empSheet = ss.getSheetByName(CORE_TABS.EMPLOYEES);
   empSheet.getRange(2, 5, CORE_VAL_ROWS, 1).setDataValidation(listRule(CORE_LISTS.EMP_STATUS));

@@ -49,7 +49,9 @@ function getBlueCoreDashboard() {
 
   const departments = bundle.departments.map(d => {
     const did = String(d.dept_id);
-    const memberCount = bundle.memberships.filter(m => String(m.dept_id) === did).length;
+    const memberIds = bundle.memberships.filter(m => String(m.dept_id) === did).map(m => String(m.employee_id));
+    const activeMembers = employees.filter(e => e.status === 'ACTIVE' && memberIds.indexOf(e.employee_id) !== -1).length;
+    const inactiveMembers = employees.filter(e => e.status !== 'ACTIVE' && memberIds.indexOf(e.employee_id) !== -1).length;
     return {
       dept_id: did,
       dept_name: String(d.dept_name),
@@ -57,18 +59,49 @@ function getBlueCoreDashboard() {
       head_employee_id: String(d.head_employee_id || ''),
       status: String(d.status || 'ACTIVE'),
       google_group_email: String(d.google_group_email || ''),
-      member_count: memberCount,
+      member_count: memberIds.length,
+      active_count: activeMembers,
+      inactive_count: inactiveMembers,
     };
   });
 
-  const apps = bundle.apps.map(a => ({
-    app_id: String(a.app_id),
-    app_name: String(a.app_name),
-    description: String(a.description || ''),
-    sync_webhook_url: String(a.sync_webhook_url || ''),
-    status: String(a.status || 'ACTIVE'),
-    user_count: bundle.permissions.filter(p => String(p.app_id) === String(a.app_id) && String(p.status) === 'ACTIVE').length,
+  const jobTitles = (bundle.jobTitles || []).map(j => ({
+    title_id: String(j.title_id),
+    title_name: String(j.title_name),
+    level: String(j.level || 'Staff'),
+    status: String(j.status || 'ACTIVE'),
   }));
+
+  const apps = bundle.apps.map(a => {
+    const aid = String(a.app_id);
+    const activePerms = bundle.permissions.filter(p => String(p.app_id) === aid && String(p.status) === 'ACTIVE');
+    const roleCounts = { STAFF: 0, LEAD: 0, EDITOR: 0, ADMIN: 0 };
+    activePerms.forEach(p => {
+      const r = String(p.app_role || 'STAFF').toUpperCase();
+      if (roleCounts[r] !== undefined) roleCounts[r]++;
+    });
+    return {
+      app_id: aid,
+      app_name: String(a.app_name),
+      description: String(a.description || ''),
+      sync_webhook_url: String(a.sync_webhook_url || ''),
+      status: String(a.status || 'ACTIVE'),
+      user_count: activePerms.length,
+      role_counts: roleCounts,
+    };
+  });
+
+  // Tính toán thống kê tổng quan cho Tab Thống kê
+  const activeEmps = employees.filter(e => e.status === 'ACTIVE');
+  const inactiveEmps = employees.filter(e => e.status !== 'ACTIVE');
+  const titleDistMap = {};
+  activeEmps.forEach(e => {
+    const t = e.title || 'Chưa phân chức danh';
+    titleDistMap[t] = (titleDistMap[t] || 0) + 1;
+  });
+  const titleDistribution = Object.keys(titleDistMap)
+    .map(k => ({ title_name: k, count: titleDistMap[k] }))
+    .sort((a, b) => b.count - a.count);
 
   return {
     ok: true,
@@ -76,7 +109,15 @@ function getBlueCoreDashboard() {
     demoMode: getCoreConfig().demoMode,
     employees: employees,
     departments: departments,
+    jobTitles: jobTitles,
     apps: apps,
+    stats: {
+      total_employees: employees.length,
+      active_employees: activeEmps.length,
+      inactive_employees: inactiveEmps.length,
+      total_departments: departments.filter(d => d.dept_id !== 'GRP_ALL' && d.status === 'ACTIVE').length,
+      title_distribution: titleDistribution,
+    },
     recentEvents: getRecentOutboxEvents(25),
   };
 }
@@ -117,6 +158,42 @@ function createDepartment(payload) {
     });
 
     return { ok: true, dept_id: deptId, message: 'Đã tạo phòng ban "' + deptName + '" (' + deptId + ') và phát sự kiện DEPT_SYNC!' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * 1B. Tạo mới Chức danh trong Master Settings (chống trùng tên không dấu)
+ */
+function createJobTitle(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const actor = getCoreActor_();
+    const titleName = String(payload.title_name || '').replace(/\s+/g, ' ').trim();
+    const level = String(payload.level || 'Staff').trim();
+    if (!titleName) return { ok: false, message: 'Vui lòng nhập Tên chức danh.' };
+
+    const existing = readJobTitlesSafe_();
+    const normNew = normalizeVi(titleName);
+    if (existing.some(j => normalizeVi(j.title_name) === normNew)) {
+      return { ok: false, message: 'Chức danh "' + titleName + '" đã tồn tại trong Master Settings!' };
+    }
+
+    let maxNum = 0;
+    existing.forEach(j => {
+      const m = String(j.title_id || '').match(/^JT-(\d+)$/i);
+      if (m && Number(m[1]) > maxNum) maxNum = Number(m[1]);
+    });
+    const nextNum = maxNum + 1;
+    const titleId = 'JT-' + (nextNum < 10 ? '00' : (nextNum < 100 ? '0' : '')) + nextNum;
+
+    const sheet = getCoreSheetStrict(CORE_TABS.JOB_TITLES);
+    sheet.appendRow([titleId, titleName, level, 'ACTIVE']);
+    invalidateCoreCache();
+    writeCoreAudit(actor, 'CREATE_JOB_TITLE', titleId, titleName);
+    return { ok: true, title_id: titleId, message: 'Đã thêm chức danh "' + titleName + '" (' + titleId + ')!' };
   } finally {
     lock.releaseLock();
   }
@@ -299,14 +376,24 @@ function updateEmployeeAccess(payload) {
 }
 
 /**
- * 4. 1-CLICK OFFBOARDING: Nghỉ việc -> Khóa nhân sự + Thu hồi toàn bộ quyền App + Phát USER_OFFBOARDED
+ * 4. OFFBOARDING AN TOÀN: Bắt buộc xác nhận đúng mã nhân sự (VD: EMP-003) ở cả Client lẫn Server
  */
-function offboardEmployee(employeeId, reason) {
+function offboardEmployee(employeeId, confirmCode, reason) {
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
     const actor = getCoreActor_();
     const empId = String(employeeId || '').trim();
+    const typedCode = String(confirmCode || '').trim().toUpperCase();
+
+    if (!typedCode || typedCode !== empId.toUpperCase()) {
+      return {
+        ok: false,
+        error: 'CONFIRM_MISMATCH',
+        message: 'Mã xác nhận không khớp! Vui lòng nhập chính xác "' + empId + '" để thực hiện Offboard.',
+      };
+    }
+
     const empSheet = getCoreSheetStrict(CORE_TABS.EMPLOYEES);
     const emps = readSheetObjects(CORE_TABS.EMPLOYEES);
     const emp = emps.find(e => String(e.employee_id) === empId);
