@@ -89,9 +89,9 @@
             <h3 class="sec-title" style="margin:0;">🏢 Danh mục Phòng ban & Dự án (<span id="cntDept">0</span>)</h3>
             <div class="card-meta" style="margin:2px 0 0;">Quản lý cơ cấu tổ chức & Google Group liên kết</div>
           </div>
-          <button class="btn btn-primary" onclick="openDeptModal()">+ Tạo Phòng ban / Dự án</button>
+          <button class="btn btn-primary" onclick="openDeptModal(null)">+ Tạo Phòng ban / Dự án</button>
         </div>
-        <div id="deptList" class="grid-2"></div>
+        <div id="deptList" class="dept-sections"></div>
       </div>
 
       <div class="card">
@@ -226,14 +226,15 @@
     </div>
   </div>
 
-  <!-- MODAL: TẠO PHÒNG BAN / DỰ ÁN MỚI (TRONG MASTER SETTINGS) -->
+  <!-- MODAL: TẠO / CHỈNH SỬA PHÒNG BAN / DỰ ÁN (TRONG MASTER SETTINGS) -->
   <div id="deptModal" class="modal-backdrop hidden" onclick="closeOnBackdrop(event, 'deptModal')">
     <div class="modal-card">
       <div class="modal-head">
-        <h3>🏢 Tạo Phòng ban / Dự án mới</h3>
+        <h3 id="deptModalTitle">🏢 Tạo Phòng ban / Dự án mới</h3>
         <button class="btn-icon" onclick="closeModal('deptModal')">✕</button>
       </div>
-      <form id="deptForm" class="modal-body" onsubmit="submitCreateDept(event)">
+      <form id="deptForm" class="modal-body" onsubmit="submitDeptForm(event)">
+        <input type="hidden" id="cdMode" value="create" />
         <div class="row-2">
           <div class="fg">
             <label>Mã nhóm (bất biến, viết HOA) *</label>
@@ -242,14 +243,28 @@
           <div class="fg">
             <label>Loại nhóm *</label>
             <select id="cdType">
-              <option value="DEPARTMENT">DEPARTMENT (Phòng ban)</option>
-              <option value="PROJECT">PROJECT (Dự án)</option>
+              <option value="DEPARTMENT">Phòng ban (DEPARTMENT)</option>
+              <option value="PROJECT">Dự án (PROJECT)</option>
+              <option value="ORG">Toàn tổ chức (ORG)</option>
             </select>
           </div>
         </div>
         <div class="fg">
           <label>Tên Phòng ban / Dự án *</label>
           <input id="cdName" type="text" required placeholder="VD: Dự án Hỗ trợ Giáo dục B" />
+        </div>
+        <div class="row-2">
+          <div class="fg">
+            <label>Trưởng phòng / Trưởng dự án</label>
+            <select id="cdHeadEmp"></select>
+          </div>
+          <div class="fg" id="cdStatusWrap">
+            <label>Trạng thái</label>
+            <select id="cdStatus">
+              <option value="ACTIVE">Đang hoạt động (ACTIVE)</option>
+              <option value="INACTIVE">Ngừng hoạt động (INACTIVE)</option>
+            </select>
+          </div>
         </div>
         <div class="fg">
           <label>Google Group Email liên kết (tùy chọn — dùng đồng bộ quyền Drive/Mail)</label>
@@ -258,7 +273,7 @@
         <div id="cdErr" class="alert alert-red hidden"></div>
         <div class="modal-foot">
           <button type="button" class="btn btn-gray" onclick="closeModal('deptModal')">Hủy</button>
-          <button id="btnCdSubmit" type="submit" class="btn btn-primary">Tạo & Phát DEPT_SYNC</button>
+          <button id="btnCdSubmit" type="submit" class="btn btn-primary">Lưu & Phát DEPT_SYNC</button>
         </div>
       </form>
     </div>

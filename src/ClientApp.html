@@ -152,14 +152,44 @@
 
   /* ==================== TAB 3: MASTER SETTINGS ==================== */
   function renderDepartments() {
-    document.getElementById('deptList').innerHTML = coreState.departments.map(d =>
-      '<div class="card" style="background:#f8fafc;">' +
-        '<div class="card-top"><h4 class="card-title">' + esc(d.dept_name) + '</h4>' +
-        '<span class="badge b-purple">' + esc(d.dept_type) + '</span></div>' +
-        '<div class="card-meta">Mã: <strong>' + esc(d.dept_id) + '</strong> • Thành viên ACTIVE: <strong>' + (d.active_count || 0) + '</strong></div>' +
-        (d.google_group_email ? '<div class="card-meta">📧 Google Group: <code>' + esc(d.google_group_email) + '</code></div>' : '') +
-      '</div>'
-    ).join('');
+    const empNameMap = {};
+    (coreState.employees || []).forEach(e => { empNameMap[e.employee_id] = e.full_name; });
+
+    const orgs = coreState.departments.filter(d => d.dept_type === 'ORG');
+    const depts = coreState.departments.filter(d => d.dept_type === 'DEPARTMENT');
+    const projects = coreState.departments.filter(d => d.dept_type === 'PROJECT');
+
+    const renderDeptCard = function (d) {
+      const headLabel = d.head_employee_id ? (empNameMap[d.head_employee_id] || d.head_employee_id) : 'Chưa gán';
+      const inactiveTag = d.status !== 'ACTIVE' ? '<span class="badge b-red">INACTIVE</span>' : '';
+      return '<div class="card" style="background:#f8fafc;padding:12px;">' +
+        '<div class="card-top" style="align-items:center;">' +
+          '<div class="dept-title-inline">' +
+            '<h4 class="card-title">' + esc(d.dept_name) + '</h4>' +
+            '<span class="dept-code-pill">' + esc(d.dept_id) + '</span>' +
+            inactiveTag +
+          '</div>' +
+          '<button class="btn btn-gray btn-sm" onclick="openDeptModal(\'' + esc(d.dept_id) + '\')">✏️ Edit</button>' +
+        '</div>' +
+        '<div class="card-meta" style="margin-top:6px;">Thành viên ACTIVE: <strong>' + (d.active_count || 0) + '</strong> • Phụ trách: ' + esc(headLabel) + '</div>' +
+        (d.google_group_email ? '<div class="card-meta" style="margin:2px 0 0;">📧 Google Group: <code>' + esc(d.google_group_email) + '</code></div>' : '') +
+      '</div>';
+    };
+
+    const renderSection = function (heading, items) {
+      const inner = items.length
+        ? '<div class="grid-2">' + items.map(renderDeptCard).join('') + '</div>'
+        : '<div class="card-meta">Chưa có mục nào.</div>';
+      return '<div class="dept-group-block">' +
+        '<h4 class="dept-group-heading">' + heading + ' (' + items.length + ')</h4>' +
+        inner +
+      '</div>';
+    };
+
+    document.getElementById('deptList').innerHTML =
+      renderSection('🌐 Toàn tổ chức', orgs) +
+      renderSection('🏢 Các Phòng ban', depts) +
+      renderSection('🚀 Các Dự án', projects);
   }
 
   function renderJobTitles() {
@@ -399,34 +429,81 @@
   }
 
   /* ==================== MASTER SETTINGS MODALS ==================== */
-  function openDeptModal() {
+  function openDeptModal(editDeptId) {
     document.getElementById('deptForm').reset();
     document.getElementById('cdErr').classList.add('hidden');
+
+    // Nạp danh sách nhân sự ACTIVE cho ô chọn Trưởng phòng/Dự án
+    const headSel = document.getElementById('cdHeadEmp');
+    const activeEmps = (coreState.employees || []).filter(e => e.status === 'ACTIVE');
+    headSel.innerHTML = '<option value="">-- Chưa chọn --</option>' +
+      activeEmps.map(e => '<option value="' + esc(e.employee_id) + '">' + esc(e.full_name) + ' (' + esc(e.employee_id) + ')</option>').join('');
+
+    const idInput = document.getElementById('cdId');
+    const typeSel = document.getElementById('cdType');
+    const statusSel = document.getElementById('cdStatus');
+
+    if (editDeptId) {
+      const existing = coreState.departments.find(d => d.dept_id === editDeptId);
+      if (!existing) return;
+      document.getElementById('cdMode').value = 'edit';
+      document.getElementById('deptModalTitle').textContent = '✏️ Chỉnh sửa: ' + existing.dept_name + ' (' + existing.dept_id + ')';
+      idInput.value = existing.dept_id;
+      idInput.disabled = true;
+      typeSel.value = existing.dept_type;
+      typeSel.disabled = (existing.dept_id === 'GRP_ALL');
+      document.getElementById('cdName').value = existing.dept_name;
+      headSel.value = existing.head_employee_id || '';
+      statusSel.value = existing.status || 'ACTIVE';
+      statusSel.disabled = (existing.dept_id === 'GRP_ALL');
+      document.getElementById('cdGroupEmail').value = existing.google_group_email || '';
+      document.getElementById('btnCdSubmit').textContent = 'Lưu thay đổi';
+    } else {
+      document.getElementById('cdMode').value = 'create';
+      document.getElementById('deptModalTitle').textContent = '🏢 Tạo Phòng ban / Dự án mới';
+      idInput.disabled = false;
+      typeSel.disabled = false;
+      typeSel.value = 'DEPARTMENT';
+      statusSel.value = 'ACTIVE';
+      statusSel.disabled = true;
+      document.getElementById('btnCdSubmit').textContent = 'Tạo & Phát DEPT_SYNC';
+    }
+
     document.getElementById('deptModal').classList.remove('hidden');
   }
 
-  function submitCreateDept(e) {
+  function submitDeptForm(e) {
     e.preventDefault();
+    const mode = document.getElementById('cdMode').value;
     const btn = document.getElementById('btnCdSubmit');
     btn.disabled = true;
-    google.script.run
-      .withSuccessHandler(function (res) {
-        btn.disabled = false;
-        if (!res || !res.ok) {
-          document.getElementById('cdErr').textContent = res ? res.message : 'Lỗi tạo phòng ban';
-          document.getElementById('cdErr').classList.remove('hidden');
-          return;
-        }
-        closeModal('deptModal');
-        toast(res.message);
-        loadCore();
-      })
-      .createDepartment({
-        dept_id: document.getElementById('cdId').value,
-        dept_type: document.getElementById('cdType').value,
-        dept_name: document.getElementById('cdName').value,
-        google_group_email: document.getElementById('cdGroupEmail').value,
-      });
+
+    const payload = {
+      dept_id: document.getElementById('cdId').value,
+      dept_type: document.getElementById('cdType').value,
+      dept_name: document.getElementById('cdName').value,
+      head_employee_id: document.getElementById('cdHeadEmp').value,
+      status: document.getElementById('cdStatus').value,
+      google_group_email: document.getElementById('cdGroupEmail').value,
+    };
+
+    const handler = function (res) {
+      btn.disabled = false;
+      if (!res || !res.ok) {
+        document.getElementById('cdErr').textContent = res ? res.message : 'Lỗi lưu phòng ban';
+        document.getElementById('cdErr').classList.remove('hidden');
+        return;
+      }
+      closeModal('deptModal');
+      toast(res.message);
+      loadCore();
+    };
+
+    if (mode === 'edit') {
+      google.script.run.withSuccessHandler(handler).updateDepartment(payload);
+    } else {
+      google.script.run.withSuccessHandler(handler).createDepartment(payload);
+    }
   }
 
   function openTitleModal() {

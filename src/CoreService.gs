@@ -164,6 +164,62 @@ function createDepartment(payload) {
 }
 
 /**
+ * 1A. Cập nhật chi tiết Phòng ban / Dự án hiện có (Tên, Loại, Trưởng nhóm, Google Group Email, Trạng thái)
+ */
+function updateDepartment(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const actor = getCoreActor_();
+    const deptId = String(payload.dept_id || '').trim();
+    const deptName = String(payload.dept_name || '').trim();
+    const deptType = String(payload.dept_type || 'DEPARTMENT').trim().toUpperCase();
+    const headEmpId = String(payload.head_employee_id || '').trim();
+    const status = String(payload.status || 'ACTIVE').trim().toUpperCase();
+    const ggEmail = String(payload.google_group_email || '').trim().toLowerCase();
+
+    if (!deptId || !deptName) {
+      return { ok: false, message: 'Vui lòng nhập đầy đủ Tên phòng ban / dự án.' };
+    }
+
+    const existing = readSheetObjects(CORE_TABS.DEPARTMENTS);
+    const found = existing.find(d => String(d.dept_id) === deptId);
+    if (!found) {
+      return { ok: false, message: 'Không tìm thấy phòng ban mã "' + deptId + '".' };
+    }
+
+    const finalType = deptId === 'GRP_ALL' ? 'ORG' : deptType;
+    const finalStatus = deptId === 'GRP_ALL' ? 'ACTIVE' : status;
+    const sheet = getCoreSheetStrict(CORE_TABS.DEPARTMENTS);
+    const r = found._rowIndex;
+
+    sheet.getRange(r, 2).setValue(deptName);
+    sheet.getRange(r, 3).setValue(finalType);
+    sheet.getRange(r, 5).setValue(headEmpId);
+    sheet.getRange(r, 6).setValue(finalStatus);
+    if (sheet.getLastColumn() < 7) {
+      sheet.getRange(1, 7).setValue('google_group_email').setFontWeight('bold').setBackground('#0B2545').setFontColor('#FFFFFF');
+    }
+    sheet.getRange(r, 7).setValue(ggEmail);
+
+    invalidateCoreCache();
+    writeCoreAudit(actor, 'UPDATE_DEPT', deptId, deptName + ' | ' + finalStatus + (ggEmail ? ' | ' + ggEmail : ''));
+    publishCoreEvent('DEPT_SYNC', 'ALL', {
+      dept_id: deptId,
+      dept_name: deptName,
+      dept_type: finalType,
+      head_employee_id: headEmpId,
+      google_group_email: ggEmail,
+      status: finalStatus,
+    });
+
+    return { ok: true, dept_id: deptId, message: 'Đã cập nhật "' + deptName + '" (' + deptId + ') và phát sự kiện DEPT_SYNC!' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
  * 1B. Tạo mới Chức danh trong Master Settings (chống trùng tên không dấu)
  */
 function createJobTitle(payload) {
