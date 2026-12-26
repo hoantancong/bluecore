@@ -3,11 +3,16 @@
  */
 
 function doGet() {
-  return HtmlService.createTemplateFromFile('Index')
-    .evaluate()
-    .setTitle('BlueCore — Quản trị Tổ chức & Phân quyền Đa Ứng dụng')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
+  try {
+    return HtmlService.createTemplateFromFile('Index')
+      .evaluate()
+      .setTitle('BlueCore — Quản trị Tổ chức & Phân quyền Đa Ứng dụng')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1')
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
+  } catch (err) {
+    sendP0CoreAlertEmail('DOGET_CRASH', 'Web App BlueCore bị lỗi không tải được trang', err.toString(), false);
+    throw err;
+  }
 }
 
 function include(filename) {
@@ -32,7 +37,15 @@ function doPost(e) {
     const action = String(body.action || '').trim().toUpperCase();
 
     if (action === 'HEALTH_CHECK') {
-      return coreJson_({ status: 'ok', service: 'bluecore', timestamp: fmtDateTime(new Date()) });
+      try {
+        const db = getCoreDb();
+        const empSheet = db.getSheetByName(CORE_TABS.EMPLOYEES);
+        if (!empSheet) throw new Error('Thiếu sheet ' + CORE_TABS.EMPLOYEES);
+        return coreJson_({ status: 'ok', service: 'bluecore', db_ok: true, timestamp: fmtDateTime(new Date()) });
+      } catch (dbErr) {
+        sendP0CoreAlertEmail('DB_HEALTH_FAIL', 'BlueCore mất kết nối Database trong HEALTH_CHECK', dbErr.toString(), false);
+        return coreJson_({ status: 'error', service: 'bluecore', db_ok: false, message: dbErr.toString(), timestamp: fmtDateTime(new Date()) });
+      }
     }
 
     if (action === 'EXPORT_DEPARTMENTS') {
@@ -95,6 +108,12 @@ function doPost(e) {
 
     return coreJson_({ status: 'error', message: 'Unsupported action: ' + action });
   } catch (err) {
+    sendP0CoreAlertEmail(
+      'DOPOST_CRASH',
+      'Lỗi nghiêm trọng API doPost trên BlueCore',
+      'Lỗi: ' + err.toString() + '\nPayload snippet: ' + String((e && e.postData && e.postData.contents) || '').slice(0, 300),
+      false
+    );
     return coreJson_({ status: 'error', message: err.toString() });
   } finally {
     lock.releaseLock();
