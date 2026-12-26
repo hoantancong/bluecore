@@ -94,13 +94,24 @@
         <div id="deptList" class="dept-sections"></div>
       </div>
 
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-top" style="margin-bottom:12px;">
+          <div>
+            <h3 class="sec-title" style="margin:0;">🎖️ Danh mục Chức vụ / Vai trò (<span id="cntRole">0</span>)</h3>
+            <div class="card-meta" style="margin:2px 0 0;">Quản lý các vai trò phân quyền dùng chung (STAFF, LEAD, EDITOR, ADMIN...)</div>
+          </div>
+          <button class="btn btn-primary" onclick="openRoleModal(null)">+ Thêm Chức vụ</button>
+        </div>
+        <div id="roleList" class="grid-2"></div>
+      </div>
+
       <div class="card">
         <div class="card-top" style="margin-bottom:12px;">
           <div>
             <h3 class="sec-title" style="margin:0;">🪪 Danh mục Chức danh (<span id="cntTitle">0</span>)</h3>
-            <div class="card-meta" style="margin:2px 0 0;">Danh sách chức danh chuẩn hiển thị khi tạo nhân sự mới</div>
+            <div class="card-meta" style="margin:2px 0 0;">Danh sách chức danh chuẩn (Cán bộ địa bàn, Nhân viên điều phối...)</div>
           </div>
-          <button class="btn btn-primary" onclick="openTitleModal()">+ Thêm Chức danh</button>
+          <button class="btn btn-primary" onclick="openTitleModal(null)">+ Thêm Chức danh</button>
         </div>
         <div id="titleList" class="grid-3"></div>
       </div>
@@ -279,14 +290,45 @@
     </div>
   </div>
 
-  <!-- MODAL: THÊM CHỨC DANH MỚI (TRONG MASTER SETTINGS) -->
+  <!-- MODAL: THÊM / SỬA CHỨC VỤ (TRONG MASTER SETTINGS) -->
+  <div id="roleModal" class="modal-backdrop hidden" onclick="closeOnBackdrop(event, 'roleModal')">
+    <div class="modal-card" style="max-width:480px;">
+      <div class="modal-head">
+        <h3 id="roleModalTitle">🎖️ Thêm Chức vụ mới</h3>
+        <button class="btn-icon" onclick="closeModal('roleModal')">✕</button>
+      </div>
+      <form id="roleForm" class="modal-body" onsubmit="submitRoleForm(event)">
+        <input type="hidden" id="crIsEdit" value="0" />
+        <div class="fg">
+          <label>Mã chức vụ (viết HOA, không dấu) *</label>
+          <input id="crCode" type="text" required placeholder="VD: COORDINATOR" />
+        </div>
+        <div class="fg">
+          <label>Tên hiển thị *</label>
+          <input id="crName" type="text" required placeholder="VD: Điều phối viên (Coordinator)" />
+        </div>
+        <div class="fg">
+          <label>Mô tả quyền hạn</label>
+          <input id="crDesc" type="text" placeholder="Mô tả ngắn vai trò này được làm gì" />
+        </div>
+        <div id="crErr" class="alert alert-red hidden"></div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-gray" onclick="closeModal('roleModal')">Hủy</button>
+          <button id="btnCrSubmit" type="submit" class="btn btn-primary">Lưu Chức vụ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: THÊM / SỬA CHỨC DANH (TRONG MASTER SETTINGS) -->
   <div id="titleModal" class="modal-backdrop hidden" onclick="closeOnBackdrop(event, 'titleModal')">
     <div class="modal-card" style="max-width:460px;">
       <div class="modal-head">
-        <h3>🪪 Thêm Chức danh mới</h3>
+        <h3 id="titleModalTitle">🪪 Thêm Chức danh mới</h3>
         <button class="btn-icon" onclick="closeModal('titleModal')">✕</button>
       </div>
-      <form id="titleForm" class="modal-body" onsubmit="submitCreateTitle(event)">
+      <form id="titleForm" class="modal-body" onsubmit="submitTitleForm(event)">
+        <input type="hidden" id="ctId" value="" />
         <div class="fg">
           <label>Tên chức danh *</label>
           <input id="ctName" type="text" required placeholder="VD: Điều phối viên Tình nguyện viên" />

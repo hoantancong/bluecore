@@ -4,6 +4,7 @@
 
 const CORE_TABS = {
   DEPARTMENTS: 'Core_Departments',
+  ROLES: 'Core_Roles',
   JOB_TITLES: 'Core_Job_Titles',
   EMPLOYEES: 'Core_Employees',
   MEMBERSHIPS: 'Core_Memberships',
@@ -76,6 +77,7 @@ function getCoreBundle() {
 
   const bundle = {
     departments: readSheetObjects(CORE_TABS.DEPARTMENTS),
+    roles: readRolesSafe_(),
     jobTitles: readJobTitlesSafe_(),
     employees: readSheetObjects(CORE_TABS.EMPLOYEES),
     memberships: readSheetObjects(CORE_TABS.MEMBERSHIPS),
@@ -90,6 +92,25 @@ function getCoreBundle() {
 
   _coreBundleMemo = bundle;
   return bundle;
+}
+
+function readRolesSafe_() {
+  const ss = getCoreSpreadsheet();
+  let sheet = ss.getSheetByName(CORE_TABS.ROLES);
+  if (!sheet) {
+    sheet = ss.insertSheet(CORE_TABS.ROLES);
+    const defaults = [
+      ['STAFF', 'Nhân viên (Staff)', 'Chỉ xem & tra cứu tài liệu trong phạm vi được cấp quyền', 'ACTIVE'],
+      ['LEAD', 'Trưởng phòng / Dự án (Lead)', 'Quản lý tài liệu nội bộ & ghim Onboarding cho nhóm mình', 'ACTIVE'],
+      ['EDITOR', 'Biên tập / Hành chính (Editor)', 'Xuất bản, cập nhật quy trình chung & quản trị nội dung', 'ACTIVE'],
+      ['ADMIN', 'Quản trị hệ thống (Admin)', 'Toàn quyền cấu hình hệ thống, phân quyền & kiểm toán', 'ACTIVE'],
+    ];
+    sheet.appendRow(['role_code', 'role_name', 'description', 'status']);
+    sheet.getRange(2, 1, defaults.length, 4).setValues(defaults);
+    sheet.getRange(1, 1, 1, 4).setFontWeight('bold').setBackground('#0B2545').setFontColor('#FFFFFF');
+    sheet.setFrozenRows(1);
+  }
+  return readSheetObjects(CORE_TABS.ROLES);
 }
 
 function readJobTitlesSafe_() {
