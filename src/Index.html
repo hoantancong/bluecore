@@ -14,25 +14,25 @@
         <p id="actorInfo" class="sub">Đang tải dữ liệu lõi...</p>
       </div>
       <div class="header-actions">
-        <button class="btn btn-outline-light" onclick="openDeptModal()">+ Phòng ban / Dự án</button>
         <button class="btn btn-amber" onclick="openEmpModal()">+ Nhân sự mới</button>
       </div>
     </div>
   </header>
 
   <main class="container main">
-    <!-- Thanh chuyển 4 Tab -->
+    <!-- Thanh chuyển 5 Tab -->
     <nav class="tabs">
       <button class="tab active" data-tab="employees" onclick="switchTab('employees')">👥 Nhân sự (<span id="cntEmp">0</span>)</button>
-      <button class="tab" data-tab="departments" onclick="switchTab('departments')">🏢 Phòng ban & Dự án (<span id="cntDept">0</span>)</button>
-      <button class="tab" data-tab="apps" onclick="switchTab('apps')">🔌 Ứng dụng Hệ sinh thái (<span id="cntApp">0</span>)</button>
+      <button class="tab" data-tab="stats" onclick="switchTab('stats')">📊 Thống kê</button>
+      <button class="tab" data-tab="settings" onclick="switchTab('settings')">⚙️ Master Settings</button>
+      <button class="tab" data-tab="apps" onclick="switchTab('apps')">🔌 Ứng dụng (<span id="cntApp">0</span>)</button>
       <button class="tab" data-tab="outbox" onclick="switchTab('outbox')">📡 Event Outbox (<span id="cntEvt">0</span>)</button>
     </nav>
 
-    <!-- TAB 1: NHÂN SỰ & 1-CLICK OFFBOARDING -->
+    <!-- TAB 1: NHÂN SỰ & OFFBOARDING -->
     <section id="tab-employees" class="panel">
       <div class="toolbar">
-        <input id="empSearch" type="search" placeholder="Tìm nhanh theo tên, email, mã NV, phòng ban..." oninput="renderEmployees()" />
+        <input id="empSearch" type="search" placeholder="Tìm nhanh theo tên, email, mã NV, chức danh, phòng ban..." oninput="renderEmployees()" />
         <select id="empStatusFilter" onchange="renderEmployees()">
           <option value="ACTIVE">Đang hoạt động (ACTIVE)</option>
           <option value="INACTIVE">Đã nghỉ việc (INACTIVE)</option>
@@ -42,29 +42,88 @@
       <div id="empList" class="card-list"></div>
     </section>
 
-    <!-- TAB 2: PHÒNG BAN / DỰ ÁN -->
-    <section id="tab-departments" class="panel hidden">
-      <div id="deptList" class="grid-2"></div>
+    <!-- TAB 2: THỐNG KÊ CHI TIẾT PHÒNG BAN & NHÂN SỰ -->
+    <section id="tab-stats" class="panel hidden">
+      <div id="kpiGrid" class="kpi-grid"></div>
+
+      <div class="card" style="margin-bottom:14px;">
+        <h3 class="sec-title">🏢 Phân bố Nhân sự theo Phòng ban & Dự án</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Mã</th>
+                <th>Phòng ban / Dự án</th>
+                <th>Loại</th>
+                <th>Đang làm (ACTIVE)</th>
+                <th>Đã nghỉ</th>
+                <th>Tỷ lệ nhân sự</th>
+              </tr>
+            </thead>
+            <tbody id="statsDeptBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3 class="sec-title">🪪 Thống kê theo Chức danh (ACTIVE)</h3>
+          <div id="statsTitleBody"></div>
+        </div>
+        <div class="card">
+          <h3 class="sec-title">🔌 Thống kê Quyền theo Ứng dụng</h3>
+          <div id="statsAppBody"></div>
+        </div>
+      </div>
     </section>
 
-    <!-- TAB 3: ỨNG DỤNG ĐĂNG KÝ (BLUEDOC / BLUECARE / BLUECONNECT) -->
+    <!-- TAB 3: MASTER SETTINGS (PHÒNG BAN/DỰ ÁN & CHỨC DANH) -->
+    <section id="tab-settings" class="panel hidden">
+      <div class="info-note">
+        <strong>Master Settings</strong> là nơi thiết lập danh mục chuẩn dùng chung cho toàn hệ thống (Phòng ban/Dự án, Chức danh). Khi tạo nhân sự mới, danh sách này sẽ tự động hiển thị dạng chọn sẵn để tránh nhập tay sai lệch.
+      </div>
+
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-top" style="margin-bottom:12px;">
+          <div>
+            <h3 class="sec-title" style="margin:0;">🏢 Danh mục Phòng ban & Dự án (<span id="cntDept">0</span>)</h3>
+            <div class="card-meta" style="margin:2px 0 0;">Quản lý cơ cấu tổ chức & Google Group liên kết</div>
+          </div>
+          <button class="btn btn-primary" onclick="openDeptModal()">+ Tạo Phòng ban / Dự án</button>
+        </div>
+        <div id="deptList" class="grid-2"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-top" style="margin-bottom:12px;">
+          <div>
+            <h3 class="sec-title" style="margin:0;">🪪 Danh mục Chức danh (<span id="cntTitle">0</span>)</h3>
+            <div class="card-meta" style="margin:2px 0 0;">Danh sách chức danh chuẩn hiển thị khi tạo nhân sự mới</div>
+          </div>
+          <button class="btn btn-primary" onclick="openTitleModal()">+ Thêm Chức danh</button>
+        </div>
+        <div id="titleList" class="grid-3"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: ỨNG DỤNG ĐĂNG KÝ (BLUEDOC / BLUECARE / BLUECONNECT) -->
     <section id="tab-apps" class="panel hidden">
       <div class="info-note">
-        Mọi ứng dụng vệ tinh (<strong>BlueDocument</strong>, <strong>BlueCare</strong>, <strong>BlueConnect</strong>...) chỉ cần đăng ký tại <code>Core_App_Registry</code> để nhận tự động 3 sự kiện chuẩn: <code>DEPT_SYNC</code>, <code>USER_UPSERT</code> và <code>USER_OFFBOARDED</code>.
+        Mọi ứng dụng vệ tinh (<strong>BlueDocument</strong>, <strong>BlueCare</strong>, <strong>BlueConnect</strong>, <strong>Google Groups</strong>...) đăng ký tại <code>Core_App_Registry</code> để nhận tự động sự kiện đồng bộ từ <code>BlueCore</code>.
       </div>
       <div id="appList" class="grid-2"></div>
     </section>
 
-    <!-- TAB 4: CORE EVENT OUTBOX -->
+    <!-- TAB 5: CORE EVENT OUTBOX -->
     <section id="tab-outbox" class="panel hidden">
       <div class="info-note">
-        Hàng đợi <code>Core_Event_Outbox</code> ghi lại toàn bộ sự kiện phân quyền để <strong>n8n Event Bus</strong> hoặc Webhook trực tiếp đồng bộ sang các hệ thống con (không bao giờ mất sự kiện).
+        Hàng đợi <code>Core_Event_Outbox</code> ghi lại toàn bộ sự kiện phân quyền để <strong>n8n Event Bus</strong> hoặc Webhook trực tiếp đồng bộ sang các hệ thống con.
       </div>
       <div id="outboxList" class="card-list"></div>
     </section>
   </main>
 
-  <!-- MODAL: TẠO NHÂN SỰ MỚI (CHỐNG TRÙNG 2 LỚP + CẤP QUYỀN ĐA APP) -->
+  <!-- MODAL: TẠO NHÂN SỰ MỚI -->
   <div id="empModal" class="modal-backdrop hidden" onclick="closeOnBackdrop(event, 'empModal')">
     <div class="modal-card">
       <div class="modal-head">
@@ -83,8 +142,8 @@
           </div>
         </div>
         <div class="fg">
-          <label>Chức danh</label>
-          <input id="ceTitle" type="text" placeholder="VD: Cán bộ địa bàn" />
+          <label>Chức danh (chọn từ Master Settings) *</label>
+          <select id="ceTitle" required></select>
         </div>
 
         <div class="fg">
@@ -137,7 +196,37 @@
     </div>
   </div>
 
-  <!-- MODAL: TẠO PHÒNG BAN / DỰ ÁN MỚI -->
+  <!-- MODAL: XÁC NHẬN OFFBOARD BẰNG CÁCH GÕ ĐÚNG MÃ NHÂN SỰ (VD: EMP-003) -->
+  <div id="offboardModal" class="modal-backdrop hidden" onclick="closeOnBackdrop(event, 'offboardModal')">
+    <div class="modal-card" style="max-width:480px;">
+      <div class="modal-head" style="background:#fef2f2;border-bottom-color:#fecaca;">
+        <h3 style="color:#991b1b;">🛑 Xác nhận Offboard Nhân sự</h3>
+        <button class="btn-icon" onclick="closeModal('offboardModal')">✕</button>
+      </div>
+      <form id="offboardForm" class="modal-body" onsubmit="submitOffboard(event)">
+        <input type="hidden" id="obEmpId" />
+        <div class="alert alert-red" style="margin-top:0;margin-bottom:14px;">
+          Bạn đang thực hiện <strong>Offboard</strong> nhân sự: <strong id="obEmpName"></strong> (<code id="obEmpIdDisplay"></code>).<br><br>
+          Hệ thống sẽ chuyển trạng thái sang <strong>INACTIVE</strong>, thu hồi toàn bộ quyền trên <strong>BLUEDOC / BLUECARE / BLUECONNECT</strong> và gỡ khỏi các <strong>Google Groups</strong>.
+        </div>
+        <div class="fg">
+          <label>Nhập chính xác mã <strong id="obExpectedCode" style="color:#991b1b;"></strong> để xác nhận *</label>
+          <input id="obConfirmInput" type="text" required autocomplete="off" placeholder="VD: EMP-003" oninput="onOffboardInputCheck()" />
+        </div>
+        <div class="fg">
+          <label>Lý do Offboard (tùy chọn)</label>
+          <input id="obReason" type="text" placeholder="VD: Nghỉ việc theo quyết định số..." />
+        </div>
+        <div id="obErr" class="alert alert-red hidden"></div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-gray" onclick="closeModal('offboardModal')">Hủy</button>
+          <button id="btnObSubmit" type="submit" class="btn btn-danger-solid" disabled>Xác nhận Offboard</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: TẠO PHÒNG BAN / DỰ ÁN MỚI (TRONG MASTER SETTINGS) -->
   <div id="deptModal" class="modal-backdrop hidden" onclick="closeOnBackdrop(event, 'deptModal')">
     <div class="modal-card">
       <div class="modal-head">
@@ -170,6 +259,37 @@
         <div class="modal-foot">
           <button type="button" class="btn btn-gray" onclick="closeModal('deptModal')">Hủy</button>
           <button id="btnCdSubmit" type="submit" class="btn btn-primary">Tạo & Phát DEPT_SYNC</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: THÊM CHỨC DANH MỚI (TRONG MASTER SETTINGS) -->
+  <div id="titleModal" class="modal-backdrop hidden" onclick="closeOnBackdrop(event, 'titleModal')">
+    <div class="modal-card" style="max-width:460px;">
+      <div class="modal-head">
+        <h3>🪪 Thêm Chức danh mới</h3>
+        <button class="btn-icon" onclick="closeModal('titleModal')">✕</button>
+      </div>
+      <form id="titleForm" class="modal-body" onsubmit="submitCreateTitle(event)">
+        <div class="fg">
+          <label>Tên chức danh *</label>
+          <input id="ctName" type="text" required placeholder="VD: Điều phối viên Tình nguyện viên" />
+        </div>
+        <div class="fg">
+          <label>Cấp bậc (Level)</label>
+          <select id="ctLevel">
+            <option value="Staff">Staff (Nhân viên)</option>
+            <option value="Specialist">Specialist (Chuyên viên)</option>
+            <option value="Lead">Lead (Trưởng nhóm)</option>
+            <option value="Manager">Manager (Quản lý / Trưởng phòng)</option>
+            <option value="Director">Director (Ban giám đốc)</option>
+          </select>
+        </div>
+        <div id="ctErr" class="alert alert-red hidden"></div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-gray" onclick="closeModal('titleModal')">Hủy</button>
+          <button id="btnCtSubmit" type="submit" class="btn btn-primary">Lưu Chức danh</button>
         </div>
       </form>
     </div>

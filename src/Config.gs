@@ -4,6 +4,7 @@
 
 const CORE_TABS = {
   DEPARTMENTS: 'Core_Departments',
+  JOB_TITLES: 'Core_Job_Titles',
   EMPLOYEES: 'Core_Employees',
   MEMBERSHIPS: 'Core_Memberships',
   APP_REGISTRY: 'Core_App_Registry',
@@ -75,6 +76,7 @@ function getCoreBundle() {
 
   const bundle = {
     departments: readSheetObjects(CORE_TABS.DEPARTMENTS),
+    jobTitles: readJobTitlesSafe_(),
     employees: readSheetObjects(CORE_TABS.EMPLOYEES),
     memberships: readSheetObjects(CORE_TABS.MEMBERSHIPS),
     apps: readSheetObjects(CORE_TABS.APP_REGISTRY),
@@ -88,6 +90,32 @@ function getCoreBundle() {
 
   _coreBundleMemo = bundle;
   return bundle;
+}
+
+function readJobTitlesSafe_() {
+  const ss = getCoreSpreadsheet();
+  let sheet = ss.getSheetByName(CORE_TABS.JOB_TITLES);
+  if (!sheet) {
+    // Tự tương thích ngược nếu DB cũ chưa có tab Core_Job_Titles -> tự khởi tạo mặc định!
+    sheet = ss.insertSheet(CORE_TABS.JOB_TITLES);
+    const defaults = [
+      ['JT-001', 'Cán bộ địa bàn', 'Staff', 'ACTIVE'],
+      ['JT-002', 'Trưởng dự án', 'Manager', 'ACTIVE'],
+      ['JT-003', 'Trưởng phòng', 'Manager', 'ACTIVE'],
+      ['JT-004', 'Chuyên viên Nhân sự (HR)', 'Specialist', 'ACTIVE'],
+      ['JT-005', 'Cán bộ Hành chính Tổng hợp', 'Specialist', 'ACTIVE'],
+      ['JT-006', 'Digital Transformation Lead', 'Lead', 'ACTIVE'],
+      ['JT-007', 'Kế toán / Tài chính', 'Specialist', 'ACTIVE'],
+      ['JT-008', 'Chuyên viên Truyền thông & Gây quỹ', 'Specialist', 'ACTIVE'],
+      ['JT-009', 'Chuyên viên Giám sát & Đánh giá (MERL)', 'Specialist', 'ACTIVE'],
+      ['JT-010', 'Chuyên viên Tâm lý / Công tác Xã hội', 'Specialist', 'ACTIVE'],
+    ];
+    sheet.appendRow(['title_id', 'title_name', 'level', 'status']);
+    sheet.getRange(2, 1, defaults.length, 4).setValues(defaults);
+    sheet.getRange(1, 1, 1, 4).setFontWeight('bold').setBackground('#0B2545').setFontColor('#FFFFFF');
+    sheet.setFrozenRows(1);
+  }
+  return readSheetObjects(CORE_TABS.JOB_TITLES);
 }
 
 function invalidateCoreCache() {
