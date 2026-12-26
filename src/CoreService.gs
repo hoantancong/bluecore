@@ -682,8 +682,14 @@ function saveAppConnection(payload) {
 function fullSyncToApp(appId) {
   const actor = getCoreActor_();
   const cleanAppId = String(appId || 'BLUEDOC').trim().toUpperCase();
-  const bundle = getCoreBundle();
-  const app = bundle.apps.find(a => String(a.app_id) === cleanAppId);
+  // Đọc dữ liệu tươi trực tiếp từ Sheets (không dùng cache cũ) để đảm bảo đủ 100% nhân sự mới nhất
+  const allApps = readSheetObjects(CORE_TABS.APP_REGISTRY);
+  const allDepts = readSheetObjects(CORE_TABS.DEPARTMENTS);
+  const allEmps = readSheetObjects(CORE_TABS.EMPLOYEES);
+  const allMems = readSheetObjects(CORE_TABS.MEMBERSHIPS);
+  const allPerms = readSheetObjects(CORE_TABS.APP_PERMISSIONS);
+
+  const app = allApps.find(a => String(a.app_id || '').trim().toUpperCase() === cleanAppId);
   if (!app) return { ok: false, message: 'Không tìm thấy ứng dụng ' + cleanAppId };
 
   const targetUrl = String(app.sync_webhook_url || '').trim();
@@ -698,7 +704,7 @@ function fullSyncToApp(appId) {
   }
 
   // Chuẩn bị toàn bộ Phòng ban + Nhân sự được cấp quyền trên cleanAppId
-  const departments = bundle.departments.map(d => ({
+  const departments = allDepts.map(d => ({
     dept_id: String(d.dept_id),
     dept_name: String(d.dept_name),
     dept_type: String(d.dept_type || 'DEPARTMENT'),
@@ -707,28 +713,39 @@ function fullSyncToApp(appId) {
   }));
 
   const users = [];
-  bundle.employees.forEach(emp => {
-    const empId = String(emp.employee_id);
-    const perm = bundle.permissions.find(p => String(p.employee_id) === empId && String(p.app_id) === cleanAppId);
+  allEmps.forEach(emp => {
+    const empId = String(emp.employee_id || '').trim();
+    const perm = allPerms.find(p =>
+      String(p.employee_id || '').trim() === empId &&
+      String(p.app_id || '').trim().toUpperCase() === cleanAppId
+    );
     if (!perm) return;
     const deptIds = ['GRP_ALL'].concat(
-      bundle.memberships.filter(m => String(m.employee_id) === empId).map(m => String(m.dept_id))
+      allMems.filter(m => String(m.employee_id || '').trim() === empId).map(m => String(m.dept_id || '').trim())
     );
     let opts = {};
     try { opts = JSON.parse(String(perm.app_options_json || '{}')); } catch (e) {}
-    const isActive = String(emp.status).toUpperCase() === 'ACTIVE' && String(perm.status).toUpperCase() === 'ACTIVE';
+    const isActive = String(emp.status || '').trim().toUpperCase() === 'ACTIVE' &&
+                     String(perm.status || '').trim().toUpperCase() === 'ACTIVE';
 
     users.push({
       employee_id: empId,
-      email: String(emp.email).trim().toLowerCase(),
-      full_name: String(emp.full_name),
+      email: String(emp.email || '').trim().toLowerCase(),
+      full_name: String(emp.full_name || ''),
       title: String(emp.title || ''),
-      app_role: String(perm.app_role || 'STAFF'),
+      app_role: String(perm.app_role || 'STAFF').trim().toUpperCase(),
       dept_ids: deptIds,
       app_options: opts,
       status: isActive ? 'ACTIVE' : 'INACTIVE',
     });
   });
+
+  if (users.length === 0) {
+    return {
+      ok: false,
+      message: 'Không có nhân sự nào được cấp quyền ' + cleanAppId + ' trong Core_App_Permissions! Hãy cấp quyền BLUEDOC cho ít nhất 1 nhân sự trước khi đồng bộ.',
+    };
+  }
 
   try {
     const resp = UrlFetchApp.fetch(targetUrl, {
