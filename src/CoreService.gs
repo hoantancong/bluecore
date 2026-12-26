@@ -65,6 +65,13 @@ function getBlueCoreDashboard() {
     };
   });
 
+  const roles = (bundle.roles || []).map(r => ({
+    role_code: String(r.role_code),
+    role_name: String(r.role_name),
+    description: String(r.description || ''),
+    status: String(r.status || 'ACTIVE'),
+  }));
+
   const jobTitles = (bundle.jobTitles || []).map(j => ({
     title_id: String(j.title_id),
     title_name: String(j.title_name),
@@ -109,6 +116,7 @@ function getBlueCoreDashboard() {
     demoMode: getCoreConfig().demoMode,
     employees: employees,
     departments: departments,
+    roles: roles,
     jobTitles: jobTitles,
     apps: apps,
     stats: {
@@ -164,40 +172,187 @@ function createDepartment(payload) {
 }
 
 /**
- * 1B. Tạo mới Chức danh trong Master Settings (chống trùng tên không dấu)
+ * 1A. Cập nhật chi tiết Phòng ban / Dự án hiện có (Tên, Loại, Trưởng nhóm, Google Group Email, Trạng thái)
  */
-function createJobTitle(payload) {
+function updateDepartment(payload) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     const actor = getCoreActor_();
+    const deptId = String(payload.dept_id || '').trim();
+    const deptName = String(payload.dept_name || '').trim();
+    const deptType = String(payload.dept_type || 'DEPARTMENT').trim().toUpperCase();
+    const headEmpId = String(payload.head_employee_id || '').trim();
+    const status = String(payload.status || 'ACTIVE').trim().toUpperCase();
+    const ggEmail = String(payload.google_group_email || '').trim().toLowerCase();
+
+    if (!deptId || !deptName) {
+      return { ok: false, message: 'Vui lòng nhập đầy đủ Tên phòng ban / dự án.' };
+    }
+
+    const existing = readSheetObjects(CORE_TABS.DEPARTMENTS);
+    const found = existing.find(d => String(d.dept_id) === deptId);
+    if (!found) {
+      return { ok: false, message: 'Không tìm thấy phòng ban mã "' + deptId + '".' };
+    }
+
+    const finalType = deptId === 'GRP_ALL' ? 'ORG' : deptType;
+    const finalStatus = deptId === 'GRP_ALL' ? 'ACTIVE' : status;
+    const sheet = getCoreSheetStrict(CORE_TABS.DEPARTMENTS);
+    const r = found._rowIndex;
+
+    sheet.getRange(r, 2).setValue(deptName);
+    sheet.getRange(r, 3).setValue(finalType);
+    sheet.getRange(r, 5).setValue(headEmpId);
+    sheet.getRange(r, 6).setValue(finalStatus);
+    if (sheet.getLastColumn() < 7) {
+      sheet.getRange(1, 7).setValue('google_group_email').setFontWeight('bold').setBackground('#0B2545').setFontColor('#FFFFFF');
+    }
+    sheet.getRange(r, 7).setValue(ggEmail);
+
+    invalidateCoreCache();
+    writeCoreAudit(actor, 'UPDATE_DEPT', deptId, deptName + ' | ' + finalStatus + (ggEmail ? ' | ' + ggEmail : ''));
+    publishCoreEvent('DEPT_SYNC', 'ALL', {
+      dept_id: deptId,
+      dept_name: deptName,
+      dept_type: finalType,
+      head_employee_id: headEmpId,
+      google_group_email: ggEmail,
+      status: finalStatus,
+    });
+
+    return { ok: true, dept_id: deptId, message: 'Đã cập nhật "' + deptName + '" (' + deptId + ') và phát sự kiện DEPT_SYNC!' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * 1B. CRUD & Lưu trữ Chức vụ (Core_Roles: STAFF, LEAD, EDITOR, ADMIN...)
+ */
+function saveRole(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const actor = getCoreActor_();
+    const isEdit = Boolean(payload.is_edit);
+    const roleCode = String(payload.role_code || '').trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+    const roleName = String(payload.role_name || '').trim();
+    const description = String(payload.description || '').trim();
+    if (!roleCode || !roleName) return { ok: false, message: 'Vui lòng nhập đầy đủ Mã chức vụ và Tên hiển thị.' };
+
+    const existing = readRolesSafe_();
+    const sheet = getCoreSheetStrict(CORE_TABS.ROLES);
+    const found = existing.find(r => String(r.role_code).toUpperCase() === roleCode);
+
+    if (isEdit) {
+      if (!found) return { ok: false, message: 'Không tìm thấy chức vụ "' + roleCode + '".' };
+      sheet.getRange(found._rowIndex, 2).setValue(roleName);
+      sheet.getRange(found._rowIndex, 3).setValue(description);
+      invalidateCoreCache();
+      writeCoreAudit(actor, 'UPDATE_ROLE', roleCode, roleName);
+      return { ok: true, message: 'Đã cập nhật chức vụ "' + roleName + '" (' + roleCode + ')!' };
+    } else {
+      if (found) return { ok: false, message: 'Mã chức vụ "' + roleCode + '" đã tồn tại!' };
+      sheet.appendRow([roleCode, roleName, description, 'ACTIVE']);
+      invalidateCoreCache();
+      writeCoreAudit(actor, 'CREATE_ROLE', roleCode, roleName);
+      return { ok: true, message: 'Đã thêm chức vụ "' + roleName + '" (' + roleCode + ')!' };
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function toggleRoleStatus(roleCode, nextStatus) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const actor = getCoreActor_();
+    const code = String(roleCode || '').trim().toUpperCase();
+    const status = String(nextStatus || 'ARCHIVED').trim().toUpperCase();
+    const existing = readRolesSafe_();
+    const found = existing.find(r => String(r.role_code).toUpperCase() === code);
+    if (!found) return { ok: false, message: 'Không tìm thấy chức vụ "' + code + '".' };
+    getCoreSheetStrict(CORE_TABS.ROLES).getRange(found._rowIndex, 4).setValue(status);
+    invalidateCoreCache();
+    writeCoreAudit(actor, status === 'ARCHIVED' ? 'ARCHIVE_ROLE' : 'RESTORE_ROLE', code, status);
+    return { ok: true, message: (status === 'ARCHIVED' ? 'Đã lưu trữ chức vụ ' : 'Đã khôi phục chức vụ ') + code + '!' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * 1C. CRUD & Lưu trữ Chức danh (Core_Job_Titles: Cán bộ địa bàn, Nhân viên điều phối...)
+ */
+function saveJobTitle(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const actor = getCoreActor_();
+    const titleId = String(payload.title_id || '').trim();
     const titleName = String(payload.title_name || '').replace(/\s+/g, ' ').trim();
     const level = String(payload.level || 'Staff').trim();
     if (!titleName) return { ok: false, message: 'Vui lòng nhập Tên chức danh.' };
 
     const existing = readJobTitlesSafe_();
-    const normNew = normalizeVi(titleName);
-    if (existing.some(j => normalizeVi(j.title_name) === normNew)) {
-      return { ok: false, message: 'Chức danh "' + titleName + '" đã tồn tại trong Master Settings!' };
-    }
-
-    let maxNum = 0;
-    existing.forEach(j => {
-      const m = String(j.title_id || '').match(/^JT-(\d+)$/i);
-      if (m && Number(m[1]) > maxNum) maxNum = Number(m[1]);
-    });
-    const nextNum = maxNum + 1;
-    const titleId = 'JT-' + (nextNum < 10 ? '00' : (nextNum < 100 ? '0' : '')) + nextNum;
-
     const sheet = getCoreSheetStrict(CORE_TABS.JOB_TITLES);
-    sheet.appendRow([titleId, titleName, level, 'ACTIVE']);
-    invalidateCoreCache();
-    writeCoreAudit(actor, 'CREATE_JOB_TITLE', titleId, titleName);
-    return { ok: true, title_id: titleId, message: 'Đã thêm chức danh "' + titleName + '" (' + titleId + ')!' };
+    const normNew = normalizeVi(titleName);
+
+    if (titleId) {
+      const found = existing.find(j => String(j.title_id) === titleId);
+      if (!found) return { ok: false, message: 'Không tìm thấy chức danh ' + titleId };
+      if (existing.some(j => String(j.title_id) !== titleId && normalizeVi(j.title_name) === normNew)) {
+        return { ok: false, message: 'Tên chức danh "' + titleName + '" bị trùng với chức danh khác!' };
+      }
+      sheet.getRange(found._rowIndex, 2).setValue(titleName);
+      sheet.getRange(found._rowIndex, 3).setValue(level);
+      invalidateCoreCache();
+      writeCoreAudit(actor, 'UPDATE_JOB_TITLE', titleId, titleName + ' (' + level + ')');
+      return { ok: true, message: 'Đã cập nhật chức danh "' + titleName + '"!' };
+    } else {
+      if (existing.some(j => normalizeVi(j.title_name) === normNew)) {
+        return { ok: false, message: 'Chức danh "' + titleName + '" đã tồn tại trong Master Settings!' };
+      }
+      let maxNum = 0;
+      existing.forEach(j => {
+        const m = String(j.title_id || '').match(/^JT-(\d+)$/i);
+        if (m && Number(m[1]) > maxNum) maxNum = Number(m[1]);
+      });
+      const nextNum = maxNum + 1;
+      const newId = 'JT-' + (nextNum < 10 ? '00' : (nextNum < 100 ? '0' : '')) + nextNum;
+      sheet.appendRow([newId, titleName, level, 'ACTIVE']);
+      invalidateCoreCache();
+      writeCoreAudit(actor, 'CREATE_JOB_TITLE', newId, titleName);
+      return { ok: true, title_id: newId, message: 'Đã thêm chức danh "' + titleName + '" (' + newId + ')!' };
+    }
   } finally {
     lock.releaseLock();
   }
 }
+
+function toggleJobTitleStatus(titleId, nextStatus) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const actor = getCoreActor_();
+    const id = String(titleId || '').trim();
+    const status = String(nextStatus || 'ARCHIVED').trim().toUpperCase();
+    const existing = readJobTitlesSafe_();
+    const found = existing.find(j => String(j.title_id) === id);
+    if (!found) return { ok: false, message: 'Không tìm thấy chức danh ' + id };
+    getCoreSheetStrict(CORE_TABS.JOB_TITLES).getRange(found._rowIndex, 4).setValue(status);
+    invalidateCoreCache();
+    writeCoreAudit(actor, status === 'ARCHIVED' ? 'ARCHIVE_JOB_TITLE' : 'RESTORE_JOB_TITLE', id, status);
+    return { ok: true, message: (status === 'ARCHIVED' ? 'Đã lưu trữ chức danh ' : 'Đã khôi phục chức danh ') + found.title_name + '!' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Giữ alias tương thích ngược
+function createJobTitle(payload) { return saveJobTitle(payload); }
 
 /**
  * 2. Tạo mới Nhân viên (Chống trùng Email tuyệt đối + Cảnh báo trùng Họ tên) & Cấp quyền đa App

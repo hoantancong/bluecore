@@ -7,7 +7,7 @@ const CORE_VAL_ROWS = 500;
 const CORE_LISTS = {
   DEPT_TYPES: ['ORG', 'DEPARTMENT', 'PROJECT'],
   EMP_STATUS: ['ACTIVE', 'ON_LEAVE', 'INACTIVE'],
-  ACTIVE_STATUS: ['ACTIVE', 'INACTIVE'],
+  ACTIVE_STATUS: ['ACTIVE', 'ARCHIVED', 'INACTIVE'],
   APP_ROLES: ['STAFF', 'LEAD', 'EDITOR', 'ADMIN'],
   PERM_STATUS: ['ACTIVE', 'REVOKED'],
   EVENT_TYPES: ['DEPT_SYNC', 'USER_UPSERT', 'USER_OFFBOARDED', 'GOOGLE_GROUP_SYNC', 'APP_REGISTERED'],
@@ -48,6 +48,17 @@ function setupBlueCoreDatabase() {
       ['GRP_IT', 'Tổ Chuyển đổi số & CNTT', 'DEPARTMENT', 'GRP_ALL', 'EMP-006', 'ACTIVE', 'it@org.org'],
       ['GRP_SOCIAL', 'Phòng Công tác Xã hội & Cứu hộ', 'DEPARTMENT', 'GRP_ALL', 'EMP-010', 'ACTIVE', 'social@org.org'],
       ['GRP_EDU', 'Chương trình Giáo dục & Hướng nghiệp', 'PROJECT', 'GRP_ALL', 'EMP-011', 'ACTIVE', 'edu@org.org'],
+    ]
+  );
+
+  // 1A. Core_Roles (Danh mục Chức vụ / Vai trò chuẩn trong Master Settings)
+  seedCoreSheet_(ss, CORE_TABS.ROLES,
+    ['role_code', 'role_name', 'description', 'status'],
+    [
+      ['STAFF', 'Nhân viên (Staff)', 'Chỉ xem & tra cứu tài liệu trong phạm vi được cấp quyền', 'ACTIVE'],
+      ['LEAD', 'Trưởng phòng / Dự án (Lead)', 'Quản lý tài liệu nội bộ & ghim Onboarding cho nhóm mình', 'ACTIVE'],
+      ['EDITOR', 'Biên tập / Hành chính (Editor)', 'Xuất bản, cập nhật quy trình chung & quản trị nội dung', 'ACTIVE'],
+      ['ADMIN', 'Quản trị hệ thống (Admin)', 'Toàn quyền cấu hình hệ thống, phân quyền & kiểm toán', 'ACTIVE'],
     ]
   );
 
@@ -171,9 +182,14 @@ function applyCoreValidations_(ss) {
   deptSheet.getRange(2, 3, CORE_VAL_ROWS, 1).setDataValidation(listRule(CORE_LISTS.DEPT_TYPES));
   deptSheet.getRange(2, 6, CORE_VAL_ROWS, 1).setDataValidation(listRule(CORE_LISTS.ACTIVE_STATUS));
 
+  const roleSheet = ss.getSheetByName(CORE_TABS.ROLES);
+  if (roleSheet) {
+    roleSheet.getRange(2, 4, CORE_VAL_ROWS, 1).setDataValidation(listRule(['ACTIVE', 'ARCHIVED']));
+  }
+
   const jtSheet = ss.getSheetByName(CORE_TABS.JOB_TITLES);
   if (jtSheet) {
-    jtSheet.getRange(2, 4, CORE_VAL_ROWS, 1).setDataValidation(listRule(CORE_LISTS.ACTIVE_STATUS));
+    jtSheet.getRange(2, 4, CORE_VAL_ROWS, 1).setDataValidation(listRule(['ACTIVE', 'ARCHIVED']));
   }
 
   const empSheet = ss.getSheetByName(CORE_TABS.EMPLOYEES);
