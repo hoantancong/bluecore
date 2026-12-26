@@ -80,6 +80,20 @@ function publishCoreEvent(eventType, targetAppId, payloadObj) {
   }
 
   outboxSheet.appendRow([eventId, nowStr, eventType, targetAppId || 'ALL', JSON.stringify(envelope), status, retryCount]);
+
+  // Nếu đồng bộ thất bại -> Bắn cảnh báo Email P0 ngay (riêng USER_OFFBOARDED luôn bỏ qua cooldown để báo khẩn!)
+  if (status === 'FAILED') {
+    const isSecurityCritical = String(eventType).toUpperCase() === 'USER_OFFBOARDED';
+    sendP0CoreAlertEmail(
+      'EVENT_SYNC_FAIL_' + eventType + '_' + (targetAppId || 'ALL'),
+      isSecurityCritical
+        ? 'KHẨN CẤP BẢO MẬT: Đồng bộ thu hồi quyền Offboard bị thất bại!'
+        : 'Đồng bộ sự kiện ' + eventType + ' tới ' + (targetAppId || 'ALL') + ' bị thất bại',
+      'Event ID: ' + eventId + '\nLoại sự kiện: ' + eventType + '\nỨng dụng đích: ' + (targetAppId || 'ALL') + '\nDữ liệu: ' + JSON.stringify(payloadObj || {}).slice(0, 400),
+      isSecurityCritical
+    );
+  }
+
   return { event_id: eventId, delivery_status: status };
 }
 
