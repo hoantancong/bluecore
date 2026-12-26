@@ -29,6 +29,10 @@ function setupBlueCoreDatabase() {
   if (!props.getProperty('ENABLE_GOOGLE_GROUP_SYNC')) {
     props.setProperty('ENABLE_GOOGLE_GROUP_SYNC', 'false'); // Đổi thành 'true' khi chạy trên Google Workspace đã bật Admin SDK
   }
+  if (!props.getProperty('BLUECORE_ADMIN_EMAILS')) {
+    const ownerEmail = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+    props.setProperty('BLUECORE_ADMIN_EMAILS', ownerEmail || 'minh.it@demo.org');
+  }
 
   const today = fmtDate(new Date());
   const now = fmtDateTime(new Date());
