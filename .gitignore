@@ -1,0 +1,13 @@
+# Google Apps Script / clasp secrets
+.clasprc.json
+.clasp.json
+.clasp.prod.json
+.clasp.dev.json
+.env
+.env.*
+
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+.vscode/

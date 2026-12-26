@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <title>BlueCore — Hệ thống Lõi Tổ chức & Phân quyền</title>
+  <?!= include('Styles'); ?>
+</head>
+<body>
+  <header class="header">
+    <div class="container header-row">
+      <div>
+        <h1>🔷 BlueCore — Core Identity & Access Platform</h1>
+        <p id="actorInfo" class="sub">Đang tải dữ liệu lõi...</p>
+      </div>
+      <div class="header-actions">
+        <button class="btn btn-outline-light" onclick="openDeptModal()">+ Phòng ban / Dự án</button>
+        <button class="btn btn-amber" onclick="openEmpModal()">+ Nhân sự mới</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main">
+    <!-- Thanh chuyển 4 Tab -->
+    <nav class="tabs">
+      <button class="tab active" data-tab="employees" onclick="switchTab('employees')">👥 Nhân sự (<span id="cntEmp">0</span>)</button>
+      <button class="tab" data-tab="departments" onclick="switchTab('departments')">🏢 Phòng ban & Dự án (<span id="cntDept">0</span>)</button>
+      <button class="tab" data-tab="apps" onclick="switchTab('apps')">🔌 Ứng dụng Hệ sinh thái (<span id="cntApp">0</span>)</button>
+      <button class="tab" data-tab="outbox" onclick="switchTab('outbox')">📡 Event Outbox (<span id="cntEvt">0</span>)</button>
+    </nav>
+
+    <!-- TAB 1: NHÂN SỰ & 1-CLICK OFFBOARDING -->
+    <section id="tab-employees" class="panel">
+      <div class="toolbar">
+        <input id="empSearch" type="search" placeholder="Tìm nhanh theo tên, email, mã NV, phòng ban..." oninput="renderEmployees()" />
+        <select id="empStatusFilter" onchange="renderEmployees()">
+          <option value="ACTIVE">Đang hoạt động (ACTIVE)</option>
+          <option value="INACTIVE">Đã nghỉ việc (INACTIVE)</option>
+          <option value="ALL">Tất cả trạng thái</option>
+        </select>
+      </div>
+      <div id="empList" class="card-list"></div>
+    </section>
+
+    <!-- TAB 2: PHÒNG BAN / DỰ ÁN -->
+    <section id="tab-departments" class="panel hidden">
+      <div id="deptList" class="grid-2"></div>
+    </section>
+
+    <!-- TAB 3: ỨNG DỤNG ĐĂNG KÝ (BLUEDOC / BLUECARE / BLUECONNECT) -->
+    <section id="tab-apps" class="panel hidden">
+      <div class="info-note">
+        Mọi ứng dụng vệ tinh (<strong>BlueDocument</strong>, <strong>BlueCare</strong>, <strong>BlueConnect</strong>...) chỉ cần đăng ký tại <code>Core_App_Registry</code> để nhận tự động 3 sự kiện chuẩn: <code>DEPT_SYNC</code>, <code>USER_UPSERT</code> và <code>USER_OFFBOARDED</code>.
+      </div>
+      <div id="appList" class="grid-2"></div>
+    </section>
+
+    <!-- TAB 4: CORE EVENT OUTBOX -->
+    <section id="tab-outbox" class="panel hidden">
+      <div class="info-note">
+        Hàng đợi <code>Core_Event_Outbox</code> ghi lại toàn bộ sự kiện phân quyền để <strong>n8n Event Bus</strong> hoặc Webhook trực tiếp đồng bộ sang các hệ thống con (không bao giờ mất sự kiện).
+      </div>
+      <div id="outboxList" class="card-list"></div>
+    </section>
+  </main>
+
+  <!-- MODAL: TẠO NHÂN SỰ MỚI (CHỐNG TRÙNG 2 LỚP + CẤP QUYỀN ĐA APP) -->
+  <div id="empModal" class="modal-backdrop hidden" onclick="closeOnBackdrop(event, 'empModal')">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>👤 Tạo Nhân sự mới & Phân quyền đa Ứng dụng</h3>
+        <button class="btn-icon" onclick="closeModal('empModal')">✕</button>
+      </div>
+      <form id="empForm" class="modal-body" onsubmit="submitCreateEmp(event, false)">
+        <div class="row-2">
+          <div class="fg">
+            <label>Họ và tên *</label>
+            <input id="ceName" type="text" required placeholder="VD: Nguyễn Văn An" />
+          </div>
+          <div class="fg">
+            <label>Email / Gmail đăng nhập *</label>
+            <input id="ceEmail" type="email" required placeholder="VD: an.nguyen@org.org" />
+          </div>
+        </div>
+        <div class="fg">
+          <label>Chức danh</label>
+          <input id="ceTitle" type="text" placeholder="VD: Cán bộ địa bàn" />
+        </div>
+
+        <div class="fg">
+          <label>Thuộc Phòng ban / Dự án:</label>
+          <div id="ceDeptChecks" class="check-grid"></div>
+        </div>
+
+        <div class="fg">
+          <label>Cấp quyền truy cập Ứng dụng (BLUEDOC / BLUECARE / BLUECONNECT):</label>
+          <div id="ceAppGrants" class="app-grant-list"></div>
+        </div>
+
+        <div id="ceErr" class="alert alert-red hidden"></div>
+        <div id="ceDupWarn" class="alert alert-amber hidden">
+          <div id="ceDupMsg"></div>
+          <button type="button" class="btn btn-amber" style="margin-top:8px;" onclick="submitCreateEmp(null, true)">Xác nhận vẫn tạo (người khác trùng tên)</button>
+        </div>
+
+        <div class="modal-foot">
+          <button type="button" class="btn btn-gray" onclick="closeModal('empModal')">Hủy</button>
+          <button id="btnCeSubmit" type="submit" class="btn btn-primary">Tạo & Đồng bộ sự kiện</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: SỬA PHÒNG BAN & PHÂN QUYỀN ĐA APP -->
+  <div id="accessModal" class="modal-backdrop hidden" onclick="closeOnBackdrop(event, 'accessModal')">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="accessModalTitle">🔑 Cập nhật Phòng ban & Phân quyền App</h3>
+        <button class="btn-icon" onclick="closeModal('accessModal')">✕</button>
+      </div>
+      <form id="accessForm" class="modal-body" onsubmit="submitUpdateAccess(event)">
+        <input type="hidden" id="uaEmpId" />
+        <div class="fg">
+          <label>Phòng ban / Dự án tham gia:</label>
+          <div id="uaDeptChecks" class="check-grid"></div>
+        </div>
+        <div class="fg">
+          <label>Phân quyền theo từng Ứng dụng:</label>
+          <div id="uaAppGrants" class="app-grant-list"></div>
+        </div>
+        <div id="uaErr" class="alert alert-red hidden"></div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-gray" onclick="closeModal('accessModal')">Hủy</button>
+          <button id="btnUaSubmit" type="submit" class="btn btn-primary">Lưu & Đồng bộ sang các App</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: TẠO PHÒNG BAN / DỰ ÁN MỚI -->
+  <div id="deptModal" class="modal-backdrop hidden" onclick="closeOnBackdrop(event, 'deptModal')">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>🏢 Tạo Phòng ban / Dự án mới</h3>
+        <button class="btn-icon" onclick="closeModal('deptModal')">✕</button>
+      </div>
+      <form id="deptForm" class="modal-body" onsubmit="submitCreateDept(event)">
+        <div class="row-2">
+          <div class="fg">
+            <label>Mã nhóm (bất biến, viết HOA) *</label>
+            <input id="cdId" type="text" required placeholder="VD: GRP_PRJ_B" />
+          </div>
+          <div class="fg">
+            <label>Loại nhóm *</label>
+            <select id="cdType">
+              <option value="DEPARTMENT">DEPARTMENT (Phòng ban)</option>
+              <option value="PROJECT">PROJECT (Dự án)</option>
+            </select>
+          </div>
+        </div>
+        <div class="fg">
+          <label>Tên Phòng ban / Dự án *</label>
+          <input id="cdName" type="text" required placeholder="VD: Dự án Hỗ trợ Giáo dục B" />
+        </div>
+        <div id="cdErr" class="alert alert-red hidden"></div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-gray" onclick="closeModal('deptModal')">Hủy</button>
+          <button id="btnCdSubmit" type="submit" class="btn btn-primary">Tạo & Phát DEPT_SYNC</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <?!= include('ClientApp'); ?>
+</body>
+</html>

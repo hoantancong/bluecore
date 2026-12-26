@@ -1,0 +1,312 @@
+<script>
+  let coreState = { employees: [], departments: [], apps: [], recentEvents: [] };
+
+  function esc(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function normVi(s) {
+    return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+  }
+
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    setTimeout(() => el.classList.add('hidden'), 3500);
+  }
+
+  function loadCore() {
+    google.script.run
+      .withSuccessHandler(function (res) {
+        if (!res || !res.ok) return;
+        coreState = res;
+        document.getElementById('actorInfo').textContent =
+          'Quản trị viên: ' + res.actor + (res.demoMode ? ' (DEMO MODE)' : ' (SSO)');
+        document.getElementById('cntEmp').textContent = res.employees.length;
+        document.getElementById('cntDept').textContent = res.departments.length;
+        document.getElementById('cntApp').textContent = res.apps.length;
+        document.getElementById('cntEvt').textContent = res.recentEvents.length;
+
+        renderEmployees();
+        renderDepartments();
+        renderApps();
+        renderOutbox();
+      })
+      .withFailureHandler(function (err) {
+        document.getElementById('actorInfo').textContent = 'Lỗi tải dữ liệu: ' + err.message;
+      })
+      .getBlueCoreDashboard();
+  }
+
+  function switchTab(name) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+    ['employees', 'departments', 'apps', 'outbox'].forEach(p => {
+      document.getElementById('tab-' + p).classList.toggle('hidden', p !== name);
+    });
+  }
+
+  function renderEmployees() {
+    const q = normVi(document.getElementById('empSearch').value.trim());
+    const stFilter = document.getElementById('empStatusFilter').value;
+
+    const list = coreState.employees.filter(e => {
+      if (stFilter !== 'ALL' && e.status !== stFilter) return false;
+      if (!q) return true;
+      const hay = normVi(e.employee_id + ' ' + e.full_name + ' ' + e.email + ' ' + e.title + ' ' + e.dept_names.join(' '));
+      return hay.indexOf(q) !== -1;
+    });
+
+    const box = document.getElementById('empList');
+    if (!list.length) {
+      box.innerHTML = '<div class="card">Không có nhân sự phù hợp bộ lọc.</div>';
+      return;
+    }
+
+    box.innerHTML = list.map(e => {
+      const stBadge = e.status === 'ACTIVE'
+        ? '<span class="badge b-green">ACTIVE</span>'
+        : '<span class="badge b-red">INACTIVE (Nghỉ: ' + esc(e.left_date || '-') + ')</span>';
+
+      const deptBadges = (e.dept_names || []).map(n => '<span class="badge b-gray">🏢 ' + esc(n) + '</span>').join('');
+      const appBadges = (e.app_permissions || []).map(p =>
+        '<span class="badge b-blue">🔌 ' + esc(p.app_id) + ': ' + esc(p.app_role) + '</span>'
+      ).join('') || '<span class="badge b-gray">Chưa cấp App</span>';
+
+      const actionBtns = e.status === 'ACTIVE'
+        ? '<button class="btn btn-primary" onclick="openAccessModal(\'' + esc(e.employee_id) + '\')">🔑 Sửa phòng & Quyền App</button>' +
+          '<button class="btn btn-danger" onclick="onOffboard(\'' + esc(e.employee_id) + '\', \'' + esc(e.full_name) + '\')">🛑 1-Click Offboard</button>'
+        : '<span style="font-size:12px;color:#991b1b;">Tài khoản đã ngừng hoạt động & thu hồi toàn bộ quyền App.</span>';
+
+      return '<div class="card">' +
+        '<div class="card-top">' +
+          '<div><h3 class="card-title">' + esc(e.full_name) + ' (' + esc(e.employee_id) + ')</h3>' +
+          '<div class="card-meta">' + esc(e.email) + ' • ' + esc(e.title) + '</div></div>' +
+          stBadge +
+        '</div>' +
+        '<div class="badges">' + deptBadges + appBadges + '</div>' +
+        '<div class="actions">' + actionBtns + '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function renderDepartments() {
+    document.getElementById('deptList').innerHTML = coreState.departments.map(d =>
+      '<div class="card">' +
+        '<div class="card-top"><h3 class="card-title">' + esc(d.dept_name) + '</h3>' +
+        '<span class="badge b-purple">' + esc(d.dept_type) + '</span></div>' +
+        '<div class="card-meta">Mã: <strong>' + esc(d.dept_id) + '</strong> • Thành viên: <strong>' + d.member_count + '</strong></div>' +
+      '</div>'
+    ).join('');
+  }
+
+  function renderApps() {
+    document.getElementById('appList').innerHTML = coreState.apps.map(a =>
+      '<div class="card">' +
+        '<div class="card-top"><h3 class="card-title">🔌 ' + esc(a.app_name) + ' (' + esc(a.app_id) + ')</h3>' +
+        '<span class="badge b-green">' + a.user_count + ' user</span></div>' +
+        '<div class="card-meta">' + esc(a.description) + '</div>' +
+        '<div class="card-meta">Webhook: <code>' + esc(a.sync_webhook_url || '(Chờ gắn URL n8n / App)') + '</code></div>' +
+      '</div>'
+    ).join('');
+  }
+
+  function renderOutbox() {
+    const box = document.getElementById('outboxList');
+    if (!coreState.recentEvents.length) {
+      box.innerHTML = '<div class="card">Chưa có sự kiện nào trong Core_Event_Outbox. Hãy thử tạo nhân sự, đổi quyền hoặc Offboard 1 người!</div>';
+      return;
+    }
+    box.innerHTML = coreState.recentEvents.map(ev =>
+      '<div class="card">' +
+        '<div class="card-top">' +
+          '<strong>' + esc(ev.event_type) + ' → ' + esc(ev.target_app_id) + '</strong>' +
+          '<span class="badge ' + (ev.delivery_status === 'FAILED' ? 'b-red' : 'b-blue') + '">' + esc(ev.delivery_status) + '</span>' +
+        '</div>' +
+        '<div class="card-meta">' + esc(ev.event_id) + ' • ' + esc(ev.created_at) + '</div>' +
+        '<code style="font-size:12px;word-break:break-all;color:#334155;">' + esc(ev.payload_preview) + '...</code>' +
+      '</div>'
+    ).join('');
+  }
+
+  function buildDeptCheckboxes(containerId, selectedIds) {
+    const sel = selectedIds || [];
+    document.getElementById(containerId).innerHTML = coreState.departments
+      .filter(d => d.dept_id !== 'GRP_ALL')
+      .map(d =>
+        '<label class="check-item"><input type="checkbox" value="' + esc(d.dept_id) + '"' +
+        (sel.indexOf(d.dept_id) !== -1 ? ' checked' : '') + ' /><span>' + esc(d.dept_name) + '</span></label>'
+      ).join('');
+  }
+
+  function buildAppGrantRows(containerId, existingPerms) {
+    const map = {};
+    (existingPerms || []).forEach(p => { map[p.app_id] = p; });
+
+    document.getElementById(containerId).innerHTML = coreState.apps.map(a => {
+      const p = map[a.app_id];
+      const checked = p ? ' checked' : (existingPerms === null && a.app_id === 'BLUEDOC' ? ' checked' : '');
+      const role = p ? p.app_role : 'STAFF';
+      const opts = p ? p.app_options_json : '{"need_sheet_view":true}';
+      const needSheet = opts.indexOf('true') !== -1;
+
+      return '<div class="app-grant-row" data-app-id="' + esc(a.app_id) + '">' +
+        '<label class="check-item"><input type="checkbox" class="ag-enable"' + checked + ' /><strong>' + esc(a.app_name) + ' (' + esc(a.app_id) + ')</strong></label>' +
+        '<div style="display:flex;gap:8px;align-items:center;">' +
+          (a.app_id === 'BLUEDOC' ? '<label class="check-item"><input type="checkbox" class="ag-sheet"' + (needSheet ? ' checked' : '') + ' /><span>Personal Sheet</span></label>' : '') +
+          '<select class="ag-role">' +
+            ['STAFF', 'LEAD', 'EDITOR', 'ADMIN'].map(r => '<option value="' + r + '"' + (r === role ? ' selected' : '') + '>' + r + '</option>').join('') +
+          '</select>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function collectAppGrants(containerId) {
+    const grants = [];
+    document.querySelectorAll('#' + containerId + ' .app-grant-row').forEach(row => {
+      if (row.querySelector('.ag-enable').checked) {
+        const sheetCb = row.querySelector('.ag-sheet');
+        grants.push({
+          app_id: row.dataset.appId,
+          app_role: row.querySelector('.ag-role').value,
+          need_sheet_view: sheetCb ? sheetCb.checked : false,
+        });
+      }
+    });
+    return grants;
+  }
+
+  function openEmpModal() {
+    document.getElementById('empForm').reset();
+    document.getElementById('ceErr').classList.add('hidden');
+    document.getElementById('ceDupWarn').classList.add('hidden');
+    buildDeptCheckboxes('ceDeptChecks', []);
+    buildAppGrantRows('ceAppGrants', null);
+    document.getElementById('empModal').classList.remove('hidden');
+  }
+
+  function submitCreateEmp(e, confirmSameName) {
+    if (e) e.preventDefault();
+    const btn = document.getElementById('btnCeSubmit');
+    document.getElementById('ceErr').classList.add('hidden');
+    document.getElementById('ceDupWarn').classList.add('hidden');
+    btn.disabled = true;
+    btn.textContent = 'Đang kiểm tra trùng & đồng bộ...';
+
+    const deptIds = Array.from(document.querySelectorAll('#ceDeptChecks input:checked')).map(i => i.value);
+    const payload = {
+      full_name: document.getElementById('ceName').value,
+      email: document.getElementById('ceEmail').value,
+      title: document.getElementById('ceTitle').value,
+      dept_ids: deptIds,
+      app_grants: collectAppGrants('ceAppGrants'),
+      confirm_same_name: Boolean(confirmSameName),
+    };
+
+    google.script.run
+      .withSuccessHandler(function (res) {
+        btn.disabled = false;
+        btn.textContent = 'Tạo & Đồng bộ sự kiện';
+        if (!res || !res.ok) {
+          if (res && res.error === 'DUPLICATE_NAME_WARNING') {
+            document.getElementById('ceDupMsg').textContent = '⚠️ ' + res.message;
+            document.getElementById('ceDupWarn').classList.remove('hidden');
+          } else {
+            document.getElementById('ceErr').textContent = '⛔ ' + (res ? res.message : 'Lỗi không xác định');
+            document.getElementById('ceErr').classList.remove('hidden');
+          }
+          return;
+        }
+        closeModal('empModal');
+        toast(res.message);
+        loadCore();
+      })
+      .withFailureHandler(function (err) {
+        btn.disabled = false;
+        btn.textContent = 'Tạo & Đồng bộ sự kiện';
+        document.getElementById('ceErr').textContent = err.message;
+        document.getElementById('ceErr').classList.remove('hidden');
+      })
+      .createCoreEmployee(payload);
+  }
+
+  function openAccessModal(empId) {
+    const emp = coreState.employees.find(e => e.employee_id === empId);
+    if (!emp) return;
+    document.getElementById('uaEmpId').value = empId;
+    document.getElementById('accessModalTitle').textContent = '🔑 Phân quyền: ' + emp.full_name;
+    document.getElementById('uaErr').classList.add('hidden');
+    buildDeptCheckboxes('uaDeptChecks', emp.dept_ids);
+    buildAppGrantRows('uaAppGrants', emp.app_permissions);
+    document.getElementById('accessModal').classList.remove('hidden');
+  }
+
+  function submitUpdateAccess(e) {
+    e.preventDefault();
+    const btn = document.getElementById('btnUaSubmit');
+    btn.disabled = true;
+    const payload = {
+      employee_id: document.getElementById('uaEmpId').value,
+      dept_ids: Array.from(document.querySelectorAll('#uaDeptChecks input:checked')).map(i => i.value),
+      app_grants: collectAppGrants('uaAppGrants'),
+    };
+    google.script.run
+      .withSuccessHandler(function (res) {
+        btn.disabled = false;
+        if (!res || !res.ok) {
+          document.getElementById('uaErr').textContent = res ? res.message : 'Lỗi cập nhật';
+          document.getElementById('uaErr').classList.remove('hidden');
+          return;
+        }
+        closeModal('accessModal');
+        toast(res.message);
+        loadCore();
+      })
+      .updateEmployeeAccess(payload);
+  }
+
+  function onOffboard(empId, fullName) {
+    if (!confirm('Xác nhận 1-CLICK OFFBOARD cho "' + fullName + '" (' + empId + ')?\n\nHệ thống sẽ chuyển trạng thái INACTIVE, thu hồi toàn bộ quyền trên BLUEDOC / BLUECARE / BLUECONNECT và đẩy sự kiện USER_OFFBOARDED!')) return;
+    google.script.run
+      .withSuccessHandler(function (res) {
+        toast(res ? res.message : 'Đã thực hiện Offboard');
+        loadCore();
+      })
+      .offboardEmployee(empId, 'EMPLOYEE_OFFBOARDED');
+  }
+
+  function openDeptModal() {
+    document.getElementById('deptForm').reset();
+    document.getElementById('cdErr').classList.add('hidden');
+    document.getElementById('deptModal').classList.remove('hidden');
+  }
+
+  function submitCreateDept(e) {
+    e.preventDefault();
+    const btn = document.getElementById('btnCdSubmit');
+    btn.disabled = true;
+    google.script.run
+      .withSuccessHandler(function (res) {
+        btn.disabled = false;
+        if (!res || !res.ok) {
+          document.getElementById('cdErr').textContent = res ? res.message : 'Lỗi tạo phòng ban';
+          document.getElementById('cdErr').classList.remove('hidden');
+          return;
+        }
+        closeModal('deptModal');
+        toast(res.message);
+        loadCore();
+      })
+      .createDepartment({
+        dept_id: document.getElementById('cdId').value,
+        dept_type: document.getElementById('cdType').value,
+        dept_name: document.getElementById('cdName').value,
+      });
+  }
+
+  function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+  function closeOnBackdrop(e, id) { if (e.target.id === id) closeModal(id); }
+
+  window.onload = loadCore;
+</script>
