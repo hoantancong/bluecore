@@ -44,6 +44,7 @@ function getBlueCoreDashboard() {
       email: String(emp.email),
       full_name: String(emp.full_name),
       title: String(emp.title || ''),
+      org_role: String(emp.org_role || (perms[0] ? perms[0].app_role : 'STAFF')),
       status: String(emp.status || 'ACTIVE'),
       joined_date: String(emp.joined_date || '').slice(0, 10),
       left_date: String(emp.left_date || '').slice(0, 10),
@@ -374,7 +375,8 @@ function createCoreEmployee(payload) {
     const actor = getCoreActor_();
     const fullName = String(payload.full_name || '').replace(/\s+/g, ' ').trim();
     const email = String(payload.email || '').trim().toLowerCase();
-    const title = String(payload.title || '').trim() || 'Nhân viên';
+    const title = String(payload.title || '').trim() || 'Cán bộ địa bàn';
+    const orgRole = String(payload.org_role || 'STAFF').trim().toUpperCase();
     const confirmSameName = Boolean(payload.confirm_same_name);
     const deptIds = Array.isArray(payload.dept_ids) ? payload.dept_ids.map(String).filter(Boolean) : [];
     const appGrants = Array.isArray(payload.app_grants) ? payload.app_grants : []; // [{app_id, app_role, need_sheet_view}]
@@ -412,8 +414,12 @@ function createCoreEmployee(payload) {
     const empId = nextEmpId_(existingEmps);
     const today = fmtDate(new Date());
 
-    // Ghi Core_Employees
-    getCoreSheetStrict(CORE_TABS.EMPLOYEES).appendRow([empId, email, fullName, title, 'ACTIVE', today, '']);
+    // Ghi Core_Employees (tự tương thích nếu DB cũ chưa có cột 8 org_role)
+    const empSheet = getCoreSheetStrict(CORE_TABS.EMPLOYEES);
+    if (empSheet.getLastColumn() < 8) {
+      empSheet.getRange(1, 8).setValue('org_role').setFontWeight('bold').setBackground('#0B2545').setFontColor('#FFFFFF');
+    }
+    empSheet.appendRow([empId, email, fullName, title, 'ACTIVE', today, '', orgRole]);
 
     // Ghi Core_Memberships
     const memSheet = getCoreSheetStrict(CORE_TABS.MEMBERSHIPS);
@@ -468,6 +474,8 @@ function updateEmployeeAccess(payload) {
   try {
     const actor = getCoreActor_();
     const empId = String(payload.employee_id || '').trim();
+    const newTitle = payload.title !== undefined ? String(payload.title).trim() : null;
+    const newOrgRole = payload.org_role !== undefined ? String(payload.org_role).trim().toUpperCase() : null;
     const deptIds = Array.isArray(payload.dept_ids) ? payload.dept_ids.map(String).filter(Boolean) : [];
     const appGrants = Array.isArray(payload.app_grants) ? payload.app_grants : [];
 
@@ -475,6 +483,16 @@ function updateEmployeeAccess(payload) {
     const emp = emps.find(e => String(e.employee_id) === empId);
     if (!emp || String(emp.status) !== 'ACTIVE') {
       return { ok: false, message: 'Không tìm thấy nhân viên đang ACTIVE với mã ' + empId };
+    }
+
+    // Cập nhật Chức danh & Chức vụ nếu có thay đổi
+    const empSheet = getCoreSheetStrict(CORE_TABS.EMPLOYEES);
+    if (newTitle) empSheet.getRange(emp._rowIndex, 4).setValue(newTitle);
+    if (newOrgRole) {
+      if (empSheet.getLastColumn() < 8) {
+        empSheet.getRange(1, 8).setValue('org_role').setFontWeight('bold').setBackground('#0B2545').setFontColor('#FFFFFF');
+      }
+      empSheet.getRange(emp._rowIndex, 8).setValue(newOrgRole);
     }
 
     // Tính chênh lệch phòng ban cũ vs mới để đồng bộ Google Groups chính xác
