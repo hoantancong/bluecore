@@ -56,6 +56,7 @@ function getBlueCoreDashboard() {
       dept_type: String(d.dept_type),
       head_employee_id: String(d.head_employee_id || ''),
       status: String(d.status || 'ACTIVE'),
+      google_group_email: String(d.google_group_email || ''),
       member_count: memberCount,
     };
   });
@@ -102,11 +103,18 @@ function createDepartment(payload) {
     }
 
     const sheet = getCoreSheetStrict(CORE_TABS.DEPARTMENTS);
-    sheet.appendRow([deptId, deptName, deptType, 'GRP_ALL', String(payload.head_employee_id || ''), 'ACTIVE']);
+    const ggEmail = String(payload.google_group_email || '').trim().toLowerCase();
+    sheet.appendRow([deptId, deptName, deptType, 'GRP_ALL', String(payload.head_employee_id || ''), 'ACTIVE', ggEmail]);
 
     invalidateCoreCache();
-    writeCoreAudit(actor, 'CREATE_DEPT', deptId, deptName);
-    publishCoreEvent('DEPT_SYNC', 'ALL', { dept_id: deptId, dept_name: deptName, dept_type: deptType, status: 'ACTIVE' });
+    writeCoreAudit(actor, 'CREATE_DEPT', deptId, deptName + (ggEmail ? ' | ' + ggEmail : ''));
+    publishCoreEvent('DEPT_SYNC', 'ALL', {
+      dept_id: deptId,
+      dept_name: deptName,
+      dept_type: deptType,
+      google_group_email: ggEmail,
+      status: 'ACTIVE',
+    });
 
     return { ok: true, dept_id: deptId, message: 'Đã tạo phòng ban "' + deptName + '" (' + deptId + ') và phát sự kiện DEPT_SYNC!' };
   } finally {
@@ -196,6 +204,7 @@ function createCoreEmployee(payload) {
     });
 
     invalidateCoreCache();
+    emitAndSyncGoogleGroups_(email, ['GRP_ALL'].concat(deptIds), [], 'EMPLOYEE_CREATED');
     writeCoreAudit(actor, 'CREATE_EMPLOYEE', empId, email + ' | Apps: ' + grantedApps.join(','));
 
     return {
@@ -225,6 +234,13 @@ function updateEmployeeAccess(payload) {
     if (!emp || String(emp.status) !== 'ACTIVE') {
       return { ok: false, message: 'Không tìm thấy nhân viên đang ACTIVE với mã ' + empId };
     }
+
+    // Tính chênh lệch phòng ban cũ vs mới để đồng bộ Google Groups chính xác
+    const oldDeptIds = readSheetObjects(CORE_TABS.MEMBERSHIPS)
+      .filter(m => String(m.employee_id) === empId)
+      .map(m => String(m.dept_id));
+    const addedDepts = deptIds.filter(d => oldDeptIds.indexOf(d) === -1);
+    const removedDepts = oldDeptIds.filter(d => deptIds.indexOf(d) === -1);
 
     // Cập nhật Core_Memberships (xóa dòng cũ của empId, ghi lại danh sách mới)
     const memSheet = getCoreSheetStrict(CORE_TABS.MEMBERSHIPS);
@@ -272,6 +288,9 @@ function updateEmployeeAccess(payload) {
     });
 
     invalidateCoreCache();
+    if (addedDepts.length > 0 || removedDepts.length > 0) {
+      emitAndSyncGoogleGroups_(String(emp.email), addedDepts, removedDepts, 'DEPT_TRANSFER');
+    }
     writeCoreAudit(actor, 'UPDATE_ACCESS', empId, 'Depts: ' + deptIds.join(',') + ' | Apps: ' + newAppIds.join(','));
     return { ok: true, message: 'Đã cập nhật phòng ban & phân quyền đa ứng dụng cho ' + emp.full_name + '!' };
   } finally {
@@ -317,7 +336,12 @@ function offboardEmployee(employeeId, reason) {
       }
     });
 
+    // 3. Gỡ khỏi toàn bộ Google Groups (GRP_ALL + các phòng ban từng tham gia)
+    const empDepts = readSheetObjects(CORE_TABS.MEMBERSHIPS)
+      .filter(m => String(m.employee_id) === empId)
+      .map(m => String(m.dept_id));
     invalidateCoreCache();
+    emitAndSyncGoogleGroups_(String(emp.email), [], ['GRP_ALL'].concat(empDepts), 'EMPLOYEE_OFFBOARDED');
     writeCoreAudit(actor, 'OFFBOARD_EMPLOYEE', empId, emp.email + ' | Revoked: ' + revokedApps.join(','));
 
     return {
