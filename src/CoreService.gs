@@ -437,21 +437,27 @@ function createCoreEmployee(payload) {
     appGrants.forEach(g => {
       const appId = String(g.app_id || '').trim().toUpperCase();
       const appRole = String(g.app_role || 'STAFF').trim().toUpperCase();
-      const opts = g.need_sheet_view ? JSON.stringify({ need_sheet_view: true }) : '{}';
+      const optsObj = g.need_sheet_view ? { need_sheet_view: true } : {};
       if (!appId) return;
-      permSheet.appendRow([genId('PRM'), empId, appId, appRole, opts, 'ACTIVE']);
+      permSheet.appendRow([genId('PRM'), empId, appId, appRole, JSON.stringify(optsObj), 'ACTIVE']);
+      const permRowIdx = permSheet.getLastRow();
       grantedApps.push(appId);
 
-      publishCoreEvent('USER_UPSERT', appId, {
+      const evRes = publishCoreEvent('USER_UPSERT', appId, {
         employee_id: empId,
         email: email,
         full_name: fullName,
         title: title,
         dept_ids: ['GRP_ALL'].concat(deptIds),
         app_role: appRole,
-        app_options: JSON.parse(opts),
+        app_options: optsObj,
         status: 'ACTIVE',
       });
+      const psUrl = evRes && evRes.direct_results && evRes.direct_results[appId] && evRes.direct_results[appId].personal_sheet_url;
+      if (psUrl) {
+        optsObj.personal_sheet_url = String(psUrl);
+        permSheet.getRange(permRowIdx, 5).setValue(JSON.stringify(optsObj));
+      }
     });
 
     invalidateCoreCache();
@@ -512,11 +518,15 @@ function updateEmployeeAccess(payload) {
       memSheet.appendRow([genId('MEM'), empId, did, false]);
     });
 
-    // Tìm các App trước đó user có quyền để phát REVOKED/OFFBOARDED nếu bị gỡ quyền
+    // Tìm các App trước đó user có quyền để phát REVOKED/OFFBOARDED nếu bị gỡ quyền & giữ lại personal_sheet_url cũ
     const permSheet = getCoreSheetStrict(CORE_TABS.APP_PERMISSIONS);
     const oldPerms = readSheetObjects(CORE_TABS.APP_PERMISSIONS)
       .filter(p => String(p.employee_id) === empId && String(p.status) === 'ACTIVE');
     const oldAppIds = oldPerms.map(p => String(p.app_id));
+    const oldOptsByApp = {};
+    oldPerms.forEach(p => {
+      try { oldOptsByApp[String(p.app_id).toUpperCase()] = JSON.parse(String(p.app_options_json || '{}')); } catch (e) {}
+    });
 
     deleteRowsByColumnMatch_(permSheet, 2, empId);
 
@@ -524,21 +534,31 @@ function updateEmployeeAccess(payload) {
     appGrants.forEach(g => {
       const appId = String(g.app_id || '').trim().toUpperCase();
       const appRole = String(g.app_role || 'STAFF').trim().toUpperCase();
-      const opts = g.need_sheet_view ? JSON.stringify({ need_sheet_view: true }) : '{}';
       if (!appId) return;
-      permSheet.appendRow([genId('PRM'), empId, appId, appRole, opts, 'ACTIVE']);
+      const prevOpts = oldOptsByApp[appId] || {};
+      const optsObj = {};
+      if (g.need_sheet_view) optsObj.need_sheet_view = true;
+      if (prevOpts.personal_sheet_url) optsObj.personal_sheet_url = prevOpts.personal_sheet_url;
+
+      permSheet.appendRow([genId('PRM'), empId, appId, appRole, JSON.stringify(optsObj), 'ACTIVE']);
+      const permRowIdx = permSheet.getLastRow();
       newAppIds.push(appId);
 
-      publishCoreEvent('USER_UPSERT', appId, {
+      const evRes = publishCoreEvent('USER_UPSERT', appId, {
         employee_id: empId,
         email: String(emp.email),
         full_name: String(emp.full_name),
         title: String(emp.title || ''),
         dept_ids: ['GRP_ALL'].concat(deptIds),
         app_role: appRole,
-        app_options: JSON.parse(opts),
+        app_options: optsObj,
         status: 'ACTIVE',
       });
+      const psUrl = evRes && evRes.direct_results && evRes.direct_results[appId] && evRes.direct_results[appId].personal_sheet_url;
+      if (psUrl) {
+        optsObj.personal_sheet_url = String(psUrl);
+        permSheet.getRange(permRowIdx, 5).setValue(JSON.stringify(optsObj));
+      }
     });
 
     // Các App bị gỡ quyền -> bắn sự kiện thu hồi riêng cho App đó
@@ -845,6 +865,27 @@ function fullSyncToApp(appId) {
     try { parsed = JSON.parse(text); } catch (e) {}
 
     if (code >= 200 && code < 300 && parsed.status === 'ok') {
+      // Lưu ngược personal_sheet_url trả về từ BlueDocument vào Core_App_Permissions để Admin xem & copy trực tiếp!
+      if (parsed.personal_sheets && typeof parsed.personal_sheets === 'object') {
+        const empEmailById = {};
+        allEmps.forEach(e => { empEmailById[String(e.employee_id).trim()] = String(e.email || '').trim().toLowerCase(); });
+        const permSheet = getCoreSheetStrict(CORE_TABS.APP_PERMISSIONS);
+        allPerms.forEach(p => {
+          if (String(p.app_id || '').trim().toUpperCase() !== cleanAppId) return;
+          const em = empEmailById[String(p.employee_id).trim()];
+          const url = em ? parsed.personal_sheets[em] : '';
+          if (url) {
+            let opts = {};
+            try { opts = JSON.parse(String(p.app_options_json || '{}')); } catch (e) {}
+            if (opts.personal_sheet_url !== url) {
+              opts.personal_sheet_url = url;
+              permSheet.getRange(p._rowIndex, 5).setValue(JSON.stringify(opts));
+            }
+          }
+        });
+        invalidateCoreCache();
+      }
+
       const note = 'Sync OK: ' + parsed.synced_groups + ' nhóm, ' + parsed.synced_users + ' NV';
       updateAppConnStatus_(cleanAppId, 'CONNECTED', note);
       writeCoreAudit(actor, 'FULL_SYNC_APP', cleanAppId, note);

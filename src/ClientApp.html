@@ -89,6 +89,31 @@
     renderEmployees();
   }
 
+  function getPersonalSheetInfo(e) {
+    const perms = e.app_permissions || [];
+    const bd = perms.find(p => String(p.app_id || '').toUpperCase() === 'BLUEDOC');
+    if (!bd) return { need: false, url: '' };
+    let opts = {};
+    try { opts = JSON.parse(String(bd.app_options_json || '{}')); } catch (err) {}
+    return {
+      need: Boolean(opts.need_sheet_view),
+      url: String(opts.personal_sheet_url || '').trim(),
+    };
+  }
+
+  function copyPersonalSheetLink(url, empName) {
+    if (!url) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(() => {
+        showToast('📋 Đã copy link Personal Sheet của ' + empName + '!', 'success');
+      }).catch(() => {
+        window.prompt('Copy link Personal Sheet của ' + empName + ':', url);
+      });
+    } else {
+      window.prompt('Copy link Personal Sheet của ' + empName + ':', url);
+    }
+  }
+
   function renderEmployees() {
     const q = normVi(document.getElementById('empSearch').value.trim());
     const stFilter = document.getElementById('empStatusFilter').value;
@@ -136,9 +161,14 @@
         '</tr></thead><tbody>' +
         pageItems.map(e => {
           const deptsHtml = (e.dept_names || []).map(n => '<span class="mini-badge b-gray">' + esc(n) + '</span>').join('') || '-';
-          const appsHtml = (e.app_permissions || []).map(p =>
+          const ps = getPersonalSheetInfo(e);
+          const psMiniHtml = ps.url
+            ? ' <a class="mini-badge b-green" href="' + esc(ps.url) + '" target="_blank" style="text-decoration:none;" title="Mở Google Sheet cá nhân">📊 Sheet</a>' +
+              '<button class="btn btn-outline btn-sm" style="padding:1px 5px;font-size:11px;margin-left:3px;" onclick="copyPersonalSheetLink(\'' + esc(ps.url) + '\', \'' + esc(e.full_name) + '\')" title="Copy link Sheet cá nhân gửi cho nhân sự">📋</button>'
+            : (ps.need ? ' <span class="mini-badge b-gray" title="Vào tab Ứng dụng kết nối bấm Đồng bộ để tạo/lấy link">📊 Chưa sync</span>' : '');
+          const appsHtml = ((e.app_permissions || []).map(p =>
             '<span class="mini-badge b-blue">' + esc(p.app_id) + ':' + esc(p.app_role) + '</span>'
-          ).join('') || '<span class="mini-badge b-gray">-</span>';
+          ).join('') || '<span class="mini-badge b-gray">-</span>') + psMiniHtml;
           const stHtml = e.status === 'ACTIVE'
             ? '<span class="mini-badge b-green">ACTIVE</span>'
             : '<span class="mini-badge b-red">INACTIVE</span>';
@@ -176,8 +206,15 @@
         '<span class="badge b-blue">🔌 ' + esc(p.app_id) + ': ' + esc(p.app_role) + '</span>'
       ).join('') || '<span class="badge b-gray">Chưa cấp App</span>';
 
+      const ps = getPersonalSheetInfo(e);
+      const psBtns = ps.url
+        ? '<a class="btn btn-outline" href="' + esc(ps.url) + '" target="_blank" style="text-decoration:none;">📊 Mở Sheet cá nhân</a>' +
+          '<button class="btn btn-outline" onclick="copyPersonalSheetLink(\'' + esc(ps.url) + '\', \'' + esc(e.full_name) + '\')">📋 Copy link Sheet</button>'
+        : (ps.need ? '<span class="badge b-gray">📊 Đã bật Sheet cá nhân (bấm Đồng bộ BLUEDOC để lấy link)</span>' : '');
+
       const actionBtns = e.status === 'ACTIVE'
         ? '<button class="btn btn-primary" onclick="openAccessModal(\'' + esc(e.employee_id) + '\')">🔑 Sửa phòng & Quyền App</button>' +
+          psBtns +
           '<button class="btn btn-danger" onclick="openOffboardModal(\'' + esc(e.employee_id) + '\', \'' + esc(e.full_name) + '\')">🛑 Offboard</button>'
         : '<span style="font-size:12px;color:#991b1b;">Tài khoản đã ngừng hoạt động & thu hồi toàn bộ quyền App.</span>';
 
