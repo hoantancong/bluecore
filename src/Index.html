@@ -13,8 +13,9 @@
         <h1>🔷 BlueCore — Core Identity & Access Platform</h1>
         <p id="actorInfo" class="sub">Đang tải dữ liệu lõi...</p>
       </div>
-      <div class="header-actions">
-        <button class="btn btn-amber" onclick="openEmpModal()">+ Nhân sự mới</button>
+      <div class="header-actions" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <button id="btnStartTour" class="btn btn-outline" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.35);" onclick="startBlueCoreTour(0)">🎓 Hướng dẫn Demo</button>
+        <button id="btnAddEmp" class="btn btn-amber" onclick="openEmpModal()">+ Nhân sự mới</button>
       </div>
     </div>
   </header>
@@ -418,6 +419,45 @@
           <button id="btnAcSubmit" type="submit" class="btn btn-primary">Lưu cấu hình kết nối</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL HỎI BẮT ĐẦU CHẾ ĐỘ DEMO (BẮT BUỘC XÁC NHẬN, KHÔNG ĐÓNG KHI BẤM RA NGOÀI) -->
+  <div id="tourAskModal" class="modal-backdrop tour-ask-backdrop hidden" onclick="shakeTourAskCard(event)">
+    <div id="tourAskCard" class="modal-card tour-ask-card" onclick="event.stopPropagation()">
+      <div class="modal-head" style="background:#0b2545;color:#fff;border-radius:12px 12px 0 0;">
+        <h3 style="margin:0;color:#fff;">🎓 Chào mừng đến với BlueCore</h3>
+      </div>
+      <div class="modal-body" style="padding:20px;">
+        <p style="margin:0 0 10px;font-size:14.5px;line-height:1.55;">
+          Bạn có muốn bắt đầu <strong>Chế độ Hướng dẫn tương tác (Demo)</strong> không?
+        </p>
+        <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:12px 14px;font-size:13px;color:#0c4a6e;line-height:1.55;margin-bottom:16px;">
+          <strong>Trong 2 phút, hệ thống sẽ hướng dẫn bạn:</strong><br/>
+          1. Làm quen nhanh 5 tab quản trị chính của BlueCore.<br/>
+          2. Tự tay tạo 1 tài khoản nhân sự bằng <strong>Gmail thật của bạn</strong> có bật <strong>Personal Sheet</strong>.<br/>
+          3. Kiểm tra email nhận được, mở thử bảng tính cá nhân và chuyển tiếp sang <strong>BlueDocument</strong>.
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;">
+          <button type="button" class="btn btn-gray" onclick="declineBlueCoreTour()">Bỏ qua, vào thẳng ứng dụng</button>
+          <button type="button" class="btn btn-primary" onclick="acceptBlueCoreTour()">🚀 Bắt đầu Demo ngay</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- THẺ HƯỚNG DẪN TƯƠNG TÁC NỔI (FLOATING COACH CARD) -->
+  <div id="tourCoach" class="tour-coach hidden">
+    <div class="tour-coach-head">
+      <span id="tourStepBadge" class="tour-step-badge">Bước 1 / 7</span>
+      <button type="button" class="tour-close-btn" onclick="endBlueCoreTour()" title="Thoát chế độ Demo">✕ Thoát</button>
+    </div>
+    <h4 id="tourTitle" class="tour-title"></h4>
+    <div id="tourBody" class="tour-body"></div>
+    <div id="tourExtraActions" class="tour-extra hidden"></div>
+    <div class="tour-coach-foot">
+      <button id="tourBtnPrev" type="button" class="btn btn-gray btn-sm" onclick="prevBlueCoreTourStep()">‹ Quay lại</button>
+      <button id="tourBtnNext" type="button" class="btn btn-primary btn-sm" onclick="nextBlueCoreTourStep()">Tiếp theo ›</button>
     </div>
   </div>
 
