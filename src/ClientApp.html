@@ -1012,11 +1012,7 @@
     }
     if (!tourState.asked) {
       tourState.asked = true;
-      let seen = false;
-      try { seen = localStorage.getItem(BLUECORE_TOUR_KEY) === '1'; } catch (e) {}
-      if (!seen) {
-        document.getElementById('tourAskModal').classList.remove('hidden');
-      }
+      document.getElementById('tourAskModal').classList.remove('hidden');
     }
   }
 
