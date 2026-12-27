@@ -26,6 +26,7 @@ function publishCoreEvent(eventType, targetAppId, payloadObj) {
 
   let status = 'PENDING';
   let retryCount = 0;
+  const directResults = {};
 
   if (cfg.n8nBusWebhookUrl) {
     try {
@@ -67,6 +68,7 @@ function publishCoreEvent(eventType, targetAppId, payloadObj) {
           const code = resp.getResponseCode();
           if (code >= 200 && code < 300) {
             anySent = true;
+            try { directResults[String(app.app_id)] = JSON.parse(resp.getContentText() || '{}'); } catch (pe) {}
           } else {
             anyFailed = true;
           }
@@ -94,7 +96,7 @@ function publishCoreEvent(eventType, targetAppId, payloadObj) {
     );
   }
 
-  return { event_id: eventId, delivery_status: status };
+  return { event_id: eventId, delivery_status: status, direct_results: directResults };
 }
 
 function getRecentOutboxEvents(limit) {
