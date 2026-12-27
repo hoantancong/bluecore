@@ -124,4 +124,50 @@
   .app-grant-row select { width: auto; padding: 6px 10px; font-size: 13px; }
 
   .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 13px; font-weight: 600; z-index: 200; }
+  /* ==================== INTERACTIVE DEMO TUTORIAL ==================== */
+  .tour-ask-backdrop { z-index: 2000; background: rgba(11, 37, 69, 0.72); backdrop-filter: blur(2px); }
+  .tour-ask-card { max-width: 480px; border: 2px solid #0ea5e9; box-shadow: 0 20px 50px rgba(0,0,0,0.35); }
+  @keyframes tourShake {
+    0%, 100% { transform: translateX(0); }
+    20%, 60% { transform: translateX(-7px); }
+    40%, 80% { transform: translateX(7px); }
+  }
+  .tour-shake { animation: tourShake 0.35s ease; }
+
+  .tour-highlight {
+    position: relative !important;
+    z-index: 950 !important;
+    outline: 3px solid #f59e0b !important;
+    outline-offset: 3px !important;
+    box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.28) !important;
+    border-radius: 8px;
+    transition: box-shadow 0.25s ease;
+  }
+
+  .tour-coach {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    width: 390px;
+    max-width: calc(100vw - 24px);
+    background: #ffffff;
+    border: 2px solid #0b2545;
+    border-radius: 14px;
+    box-shadow: 0 18px 42px rgba(11, 37, 69, 0.28);
+    padding: 16px 18px;
+    z-index: 1500;
+  }
+  .tour-coach-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .tour-step-badge { background: #e0f2fe; color: #0369a1; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
+  .tour-close-btn { background: none; border: none; color: #64748b; font-size: 12.5px; cursor: pointer; font-weight: 600; }
+  .tour-close-btn:hover { color: #dc2626; }
+  .tour-title { margin: 0 0 8px; font-size: 15.5px; color: #0b2545; line-height: 1.35; }
+  .tour-body { font-size: 13.5px; color: #334155; line-height: 1.55; margin-bottom: 12px; }
+  .tour-body ol, .tour-body ul { margin: 6px 0 0 18px; padding: 0; }
+  .tour-body li { margin-bottom: 4px; }
+  .tour-extra { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+  .tour-coach-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid #e2e8f0; padding-top: 10px; }
+  @media (max-width: 600px) {
+    .tour-coach { right: 12px; left: 12px; bottom: 12px; width: auto; }
+  }
 </style>

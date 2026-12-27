@@ -39,6 +39,7 @@
         renderJobTitles();
         renderApps();
         renderOutbox();
+        onBlueCoreLoadedForTour();
       })
       .withFailureHandler(function (err) {
         document.getElementById('actorInfo').textContent = 'Lỗi tải dữ liệu: ' + err.message;
@@ -105,7 +106,7 @@
     if (!url) return;
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(url).then(() => {
-        showToast('📋 Đã copy link Personal Sheet của ' + empName + '!', 'success');
+        toast('📋 Đã copy link Personal Sheet của ' + empName + '!');
       }).catch(() => {
         window.prompt('Copy link Personal Sheet của ' + empName + ':', url);
       });
@@ -539,6 +540,11 @@
         }
         closeModal('empModal');
         toast(res.message);
+        if (tourState.active && tourState.step === 5) {
+          tourState.createdEmail = String(payload.email || '').trim().toLowerCase();
+          tourState.createdName = String(payload.full_name || '').trim();
+          tourState.advanceToFinalAfterLoad = true;
+        }
         loadCore();
       })
       .withFailureHandler(function (err) {
@@ -907,6 +913,206 @@
 
   function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
   function closeOnBackdrop(e, id) { if (e.target.id === id) closeModal(id); }
+
+  /* ==================== CHẾ ĐỘ HƯỚNG DẪN TƯƠNG TÁC (DEMO TUTORIAL) ==================== */
+  const BLUECORE_TOUR_KEY = 'bluecore_demo_tour_seen_v1';
+  let tourState = {
+    active: false,
+    step: 0,
+    asked: false,
+    createdEmail: '',
+    createdName: '',
+    advanceToFinalAfterLoad: false,
+  };
+
+  function getBlueCoreTourSteps() {
+    const bluedocApp = (coreState.apps || []).find(a => String(a.app_id).toUpperCase() === 'BLUEDOC');
+    const bluedocUrl = bluedocApp ? String(bluedocApp.sync_webhook_url || '').trim() : '';
+
+    let createdPsUrl = '';
+    if (tourState.createdEmail) {
+      const createdEmp = (coreState.employees || []).find(e =>
+        String(e.email || '').trim().toLowerCase() === tourState.createdEmail
+      );
+      if (createdEmp) createdPsUrl = getPersonalSheetInfo(createdEmp).url;
+    }
+
+    return [
+      {
+        tab: 'employees',
+        selector: '.tab[data-tab="employees"]',
+        title: '1. Tab Nhân sự — Quản lý danh tính trung tâm',
+        html: 'Đây là danh sách toàn bộ nhân sự tổ chức (hỗ trợ <strong>phân trang</strong> & chế độ <strong>Bảng gọn / Thẻ</strong> cho 200+ người).<br/>Bạn có thể tìm kiếm nhanh, sửa phòng ban/quyền App hoặc bấm <strong>Offboard</strong> (yêu cầu gõ đúng mã NV để chống bấm nhầm).',
+      },
+      {
+        tab: 'stats',
+        selector: '.tab[data-tab="stats"]',
+        title: '2. Tab Thống kê chi tiết',
+        html: 'Cung cấp cái nhìn tổng quan theo thời gian thực: tổng nhân sự đang hoạt động, đã nghỉ việc, tỷ lệ phân bố theo <strong>Phòng ban / Dự án</strong>, <strong>Chức danh</strong> và <strong>Ứng dụng</strong>.',
+      },
+      {
+        tab: 'settings',
+        selector: '.tab[data-tab="settings"]',
+        title: '3. Tab Master Settings — Danh mục chuẩn',
+        html: 'Nơi khởi tạo và chỉnh sửa <strong>Phòng ban & Dự án</strong> (chia 3 tầng: Toàn tổ chức, Phòng ban, Dự án), cùng danh mục <strong>Chức vụ</strong> & <strong>Chức danh</strong> chuẩn để tránh nhập tay sai lệch.',
+      },
+      {
+        tab: 'apps',
+        selector: '.tab[data-tab="apps"]',
+        title: '4. Tab Ứng dụng kết nối (Modular Hub)',
+        html: 'Hiển thị trạng thái kết nối thực tế (xanh/đỏ) tới <strong>BlueDocument</strong> và các module mở rộng trong tương lai (<strong>BlueCare, BlueConnect</strong>). Bạn có thể bấm <strong>Đồng bộ toàn bộ</strong> chỉ với 1 click.',
+      },
+      {
+        tab: 'outbox',
+        selector: '.tab[data-tab="outbox"]',
+        title: '5. Tab Event Outbox — Nhật ký đồng bộ',
+        html: 'Mọi thay đổi nhân sự/phòng ban/Offboard đều được ghi nhận và phát sự kiện tại đây (sẵn sàng nối với <strong>n8n</strong> và tự gửi <strong>Email cảnh báo P0</strong> nếu đồng bộ lỗi).',
+      },
+      {
+        tab: 'employees',
+        selector: '#btnAddEmp',
+        title: '6. Thực hành: Tạo nhân sự bằng Gmail thật của bạn',
+        html: '<ol>' +
+          '<li>Bấm nút <strong>+ Nhân sự mới</strong> đang phát sáng ở góc trên bên phải.</li>' +
+          '<li>Điền Họ tên và <strong>địa chỉ Gmail thật của bạn</strong>.</li>' +
+          '<li>Chọn 1 <strong>Phòng ban / Dự án</strong> bất kỳ.</li>' +
+          '<li>Đảm bảo đã tích <strong>BlueDocument (BLUEDOC)</strong> và tích ô <strong>Personal Sheet</strong>.</li>' +
+          '<li>Bấm <strong>Tạo & Đồng bộ sự kiện</strong> — hướng dẫn sẽ tự chuyển sang bước cuối!</li>' +
+        '</ol>',
+        extraHtml: '<button type="button" class="btn btn-amber btn-sm" onclick="openEmpModal()">⚡ Mở nhanh form "+ Nhân sự mới"</button>',
+      },
+      {
+        tab: 'employees',
+        selector: '#empList',
+        title: '7. Kiểm chứng thực tế & Chuyển sang BlueDocument',
+        html: (tourState.createdEmail
+          ? '🎉 <strong>Tuyệt vời!</strong> Bạn vừa tạo xong tài khoản <code>' + esc(tourState.createdEmail) + '</code>.<br/>'
+          : 'Sau khi tạo xong nhân sự bằng Gmail thật, hãy kiểm chứng 3 bước sau:<br/>') +
+          '<ol>' +
+            '<li><strong>Kiểm tra hộp thư Gmail của bạn:</strong> Mở email chào mừng từ <em>BlueDocument</em> gửi tới.</li>' +
+            '<li><strong>Mở thử Personal Sheet:</strong> Bấm nút mở bảng tính cá nhân để thấy danh sách quy trình chỉ đọc đúng phòng ban vừa chọn.</li>' +
+            '<li><strong>Tiếp tục sang BlueDocument:</strong> Mở ứng dụng BlueDocument bên dưới để trải nghiệm tìm kiếm, phân quyền & AI!</li>' +
+          '</ol>',
+        extraHtml:
+          (createdPsUrl ? '<a class="btn btn-outline btn-sm" href="' + esc(createdPsUrl) + '" target="_blank" style="text-decoration:none;text-align:center;">📊 Mở Personal Sheet vừa tạo</a>' : '') +
+          (bluedocUrl ? '<a class="btn btn-primary btn-sm" href="' + esc(bluedocUrl) + '" target="_blank" style="text-decoration:none;text-align:center;">🚀 Tiếp tục mở BlueDocument ngay →</a>' : ''),
+        isFinal: true,
+      },
+    ];
+  }
+
+  function onBlueCoreLoadedForTour() {
+    if (tourState.advanceToFinalAfterLoad) {
+      tourState.advanceToFinalAfterLoad = false;
+      tourState.step = 6;
+      renderBlueCoreTourStep();
+      return;
+    }
+    if (!tourState.asked) {
+      tourState.asked = true;
+      let seen = false;
+      try { seen = localStorage.getItem(BLUECORE_TOUR_KEY) === '1'; } catch (e) {}
+      if (!seen) {
+        document.getElementById('tourAskModal').classList.remove('hidden');
+      }
+    }
+  }
+
+  function shakeTourAskCard(e) {
+    if (e && e.target && e.target.id === 'tourAskModal') {
+      const card = document.getElementById('tourAskCard');
+      card.classList.remove('tour-shake');
+      void card.offsetWidth;
+      card.classList.add('tour-shake');
+    }
+  }
+
+  function acceptBlueCoreTour() {
+    try { localStorage.setItem(BLUECORE_TOUR_KEY, '1'); } catch (e) {}
+    document.getElementById('tourAskModal').classList.add('hidden');
+    startBlueCoreTour(0);
+  }
+
+  function declineBlueCoreTour() {
+    try { localStorage.setItem(BLUECORE_TOUR_KEY, '1'); } catch (e) {}
+    document.getElementById('tourAskModal').classList.add('hidden');
+  }
+
+  function clearBlueCoreTourHighlights() {
+    document.querySelectorAll('.tour-highlight').forEach(el => el.classList.remove('tour-highlight'));
+  }
+
+  function startBlueCoreTour(stepIdx) {
+    tourState.active = true;
+    tourState.step = stepIdx || 0;
+    document.getElementById('tourCoach').classList.remove('hidden');
+    renderBlueCoreTourStep();
+  }
+
+  function renderBlueCoreTourStep() {
+    const steps = getBlueCoreTourSteps();
+    const idx = Math.max(0, Math.min(tourState.step, steps.length - 1));
+    tourState.step = idx;
+    const s = steps[idx];
+
+    clearBlueCoreTourHighlights();
+    if (s.tab) switchTab(s.tab);
+
+    if (s.selector) {
+      const target = document.querySelector(s.selector);
+      if (target) {
+        target.classList.add('tour-highlight');
+        try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+      }
+    }
+
+    document.getElementById('tourStepBadge').textContent = 'Bước ' + (idx + 1) + ' / ' + steps.length;
+    document.getElementById('tourTitle').textContent = s.title;
+    document.getElementById('tourBody').innerHTML = s.html;
+
+    const extraEl = document.getElementById('tourExtraActions');
+    if (s.extraHtml) {
+      extraEl.innerHTML = s.extraHtml;
+      extraEl.classList.remove('hidden');
+    } else {
+      extraEl.innerHTML = '';
+      extraEl.classList.add('hidden');
+    }
+
+    document.getElementById('tourBtnPrev').disabled = (idx === 0);
+    document.getElementById('tourBtnNext').textContent = s.isFinal ? '🎉 Kết thúc Demo' : 'Tiếp theo ›';
+  }
+
+  function nextBlueCoreTourStep() {
+    const steps = getBlueCoreTourSteps();
+    if (tourState.step >= steps.length - 1) {
+      endBlueCoreTour();
+      return;
+    }
+    tourState.step++;
+    renderBlueCoreTourStep();
+  }
+
+  function prevBlueCoreTourStep() {
+    if (tourState.step > 0) {
+      tourState.step--;
+      renderBlueCoreTourStep();
+    }
+  }
+
+  function endBlueCoreTour() {
+    tourState.active = false;
+    clearBlueCoreTourHighlights();
+    document.getElementById('tourCoach').classList.add('hidden');
+  }
+
+  // Chặn phím ESC đóng hộp thoại hỏi Demo bắt buộc
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && !document.getElementById('tourAskModal').classList.contains('hidden')) {
+      ev.preventDefault();
+      shakeTourAskCard({ target: { id: 'tourAskModal' } });
+    }
+  });
 
   window.onload = loadCore;
 </script>
